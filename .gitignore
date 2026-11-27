@@ -1,0 +1,4 @@
+# VayuSathi build artefacts — keep the deployed repo clean
+node_modules/
+.DS_Store
+*.log

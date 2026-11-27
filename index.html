@@ -1,0 +1,1824 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="VayuSathi — a family air-quality assistant for winter smog. Builds a timed day plan from live Open-Meteo air data, with the exposure impact of every choice explained. No account, no tracking; works offline with cached or manual readings.">
+<title>VayuSathi — Urban Air Quality Assistant</title>
+<style>
+  :root{
+    --ink:#1c2733; --muted:#5a6b7a; --paper:#f7f5f0; --card:#ffffff;
+    --line:#d8d2c4; --accent:#0b6e4f; --accent-soft:#e2f2e9; --warn:#9e4a1a;
+    --bad:#a4262c; --bad-soft:#fbe9e7; --good:#0b6e4f; --good-soft:#e2f2e9;
+    --mid:#7a5f00; --mid-soft:#fdf3cd; --focus:#14532d;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  @media (prefers-reduced-motion: reduce){html{scroll-behavior:auto}}
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;
+    background:var(--paper);color:var(--ink);line-height:1.55;font-size:16px}
+  a{color:var(--accent)}
+  :focus-visible{outline:3px solid var(--focus);outline-offset:2px;border-radius:4px}
+  header.top :focus-visible{outline-color:#fff}
+  .skip{position:absolute;left:-9999px;top:0;background:#fff;padding:.6rem 1rem;z-index:10}
+  .skip:focus{left:.5rem;top:.5rem}
+  header.top{background:#123524;color:#fff;padding:1.1rem 1rem 1.3rem}
+  header.top .wrap{max-width:880px;margin:0 auto}
+  header.top h1{margin:0;font-size:1.7rem;letter-spacing:.2px}
+  header.top h1 span{font-weight:400;font-size:1rem;opacity:.9}
+  header.top p{margin:.35rem 0 0;max-width:60ch;opacity:.95}
+  .langrow{display:flex;gap:.5rem;align-items:center;margin-top:.8rem;flex-wrap:wrap}
+  .langrow button{background:transparent;color:#fff;border:1.5px solid #fff;
+    border-radius:999px;padding:.45rem .95rem;font-size:.95rem;cursor:pointer;min-height:44px}
+  .langrow button[aria-pressed="true"]{background:#fff;color:#123524;font-weight:700}
+  main{max-width:880px;margin:0 auto;padding:1rem 1rem 3rem}
+  section.card{background:var(--card);border:1px solid var(--line);border-radius:12px;
+    padding:1.1rem 1.2rem;margin:1rem 0}
+  h2{font-size:1.25rem;margin:.1rem 0 .7rem}
+  h3{font-size:1.05rem;margin:1.1rem 0 .4rem}
+  .hint{color:var(--muted);font-size:.93rem;margin:.2rem 0 .8rem}
+  fieldset{border:1px solid var(--line);border-radius:10px;padding:.9rem 1rem;margin:.7rem 0}
+  legend{font-weight:700;padding:0 .4rem}
+  label{display:block;margin:.45rem 0;font-weight:600}
+  label .sub{display:block;font-weight:400;color:var(--muted);font-size:.9rem}
+  select,input[type="number"],input[type="range"]{width:100%;max-width:420px;
+    padding:.6rem .7rem;font-size:1rem;border:1.5px solid #8a97a3;border-radius:8px;
+    background:#fff;color:var(--ink);min-height:44px}
+  input[type="range"]{accent-color:var(--accent)}
+  input[type="range"]::-webkit-slider-thumb{-webkit-appearance:none;width:28px;height:28px;border-radius:50%;background:var(--accent);cursor:pointer}
+  input[type="range"]::-moz-range-thumb{width:28px;height:28px;border:none;border-radius:50%;background:var(--accent);cursor:pointer}
+  .checks{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:.35rem .9rem}
+  .checks label{display:flex;gap:.55rem;align-items:flex-start;font-weight:500;
+    border:1px solid var(--line);border-radius:8px;padding:.6rem .7rem;cursor:pointer;min-height:44px}
+  .checks input{width:1.5rem;height:1.5rem;flex:none;margin-top:.1rem;accent-color:var(--accent)}
+  .btn{display:inline-block;background:var(--accent);color:#fff;border:0;border-radius:999px;
+    padding:.8rem 1.5rem;font-size:1.05rem;font-weight:700;cursor:pointer;min-height:48px}
+  .btn:hover{background:#095c42}
+  .btn.ghost{background:#fff;color:var(--accent);border:2px solid var(--accent)}
+  .btnrow{display:flex;gap:.7rem;flex-wrap:wrap;margin:.9rem 0}
+  .bandbox{border-radius:10px;padding:.9rem 1rem;margin:.6rem 0;border:1.5px solid}
+  .bandbox .bignum{font-size:2rem;font-weight:800;line-height:1.1}
+  .band-good{background:var(--good-soft);border-color:var(--good)}
+  .band-mod{background:var(--mid-soft);border-color:var(--mid)}
+  .band-poor{background:#fdeede;border-color:var(--warn)}
+  .band-bad{background:var(--bad-soft);border-color:var(--bad)}
+  .meter{height:22px;background:#e8e2d5;border-radius:999px;overflow:hidden;margin:.4rem 0}
+  .meter > div{height:100%;border-radius:999px}
+  .meter .fill-base{background:#c0392b}
+  .meter .fill-plan{background:var(--accent)}
+  .statgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.6rem;margin:.7rem 0}
+  .stat{border:1px solid var(--line);border-radius:10px;padding:.7rem .8rem}
+  .stat b{display:block;font-size:1.35rem;line-height:1.2}
+  .stat span{font-size:.88rem;color:var(--muted)}
+  .timeline{list-style:none;margin:.4rem 0;padding:0}
+  .timeline li{border-left:4px solid var(--accent);padding:.15rem 0 .7rem .9rem;position:relative}
+  .timeline li::before{content:"";position:absolute;left:-9px;top:.5rem;width:14px;height:14px;
+    border-radius:50%;background:var(--accent)}
+  .timeline li.avoid{border-left-color:var(--bad)}
+  .timeline li.avoid::before{background:var(--bad)}
+  .timeline b{display:block}
+  .rec{border:1px solid var(--line);border-radius:10px;padding:.8rem .95rem;margin:.55rem 0}
+  .rec.applied{border-color:var(--accent);background:var(--accent-soft)}
+  .rec-title{display:block;margin:.1rem 0 .25rem;font-size:1rem;font-weight:700}
+  .rec-desc{margin:.2rem 0 0 2.05rem;font-size:.88rem;color:var(--muted)}
+  .rec .impact{font-weight:700;color:var(--accent)}
+  .rec label{display:flex;gap:.55rem;align-items:flex-start;font-weight:600;cursor:pointer}
+  .rec input{width:1.5rem;height:1.5rem;flex:none;margin-top:.1rem;accent-color:var(--accent)}
+  .tag{display:inline-block;font-size:.78rem;font-weight:700;border-radius:999px;
+    padding:.1rem .55rem;margin-left:.35rem;vertical-align:middle}
+  .tag.free{background:var(--good-soft);color:var(--good)}
+  .tag.low{background:var(--mid-soft);color:var(--mid)}
+  details.trace{border:1px dashed var(--line);border-radius:10px;padding:.7rem 1rem;margin:.8rem 0}
+  details.trace summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}
+  details.trace ul{margin:.5rem 0}
+  .checks-out{border:1px solid var(--line);border-radius:10px;padding:.7rem 1rem;margin:.6rem 0}
+  .checks-out .pass{color:var(--good);font-weight:700}
+  .checks-out .fail{color:var(--bad);font-weight:700}
+  footer{max-width:880px;margin:0 auto;padding:0 1rem 2.5rem;color:var(--muted);font-size:.9rem}
+  .note{background:#fff8e1;border:1px solid #e6cf7a;border-radius:10px;padding:.8rem 1rem;margin:.8rem 0}
+  .statusline{border-radius:10px;padding:.7rem .95rem;margin:.6rem 0;border:1.5px solid;font-weight:600}
+  .status-live{background:var(--good-soft);border-color:var(--good)}
+  .status-stale{background:#fff8e1;border-color:#b58900}
+  .status-offline{background:var(--bad-soft);border-color:var(--bad)}
+  .status-demo{background:#eef2fb;border-color:#4a5fa5}
+  .status-manual{background:#f1f1f1;border-color:var(--muted)}
+  .statusline .sub{display:block;font-weight:400;font-size:.9rem;margin-top:.15rem}
+  .btn.small{padding:.5rem 1rem;font-size:.95rem;min-height:44px}
+  .locrow{display:flex;gap:.6rem;flex-wrap:wrap;align-items:center;margin:.5rem 0}
+  .locrow .coords{font-size:.9rem;color:var(--muted)}
+  .latlon{display:grid;grid-template-columns:1fr 1fr;gap:.6rem;max-width:420px}
+  .strip{display:flex;align-items:flex-end;gap:2px;height:110px;margin:1.1rem 0 .2rem}
+  .strip .bar{flex:1;background:var(--accent);border-radius:3px 3px 0 0;min-width:4px}
+  .strip .bar.s-good{background:#0b6e4f}
+  .strip .bar.s-mod{background:#b58900}
+  .strip .bar.s-poor{background:#9e4a1a}
+  .strip .bar.s-bad{background:#a4262c}
+  .strip .bar.is-worst{box-shadow:inset 0 0 0 2px #a4262c}
+  .strip .bar.is-best{box-shadow:inset 0 0 0 2px #0b6e4f}
+  .strip .bar{position:relative}
+  .strip .bar-val{position:absolute;top:-16px;left:50%;transform:translateX(-50%);
+    font-size:.68rem;color:var(--muted);white-space:nowrap}
+  .rec.disabled{opacity:.6}
+  .strip-hours{display:flex;gap:2px;font-size:.72rem;color:var(--muted)}
+  .strip-hours span{flex:1;text-align:center;min-width:4px}
+  h4.group-h{font-size:1rem;margin:1.2rem 0 .3rem;padding-top:.6rem;border-top:1px solid var(--line)}
+  h4.group-h:first-of-type{border-top:0;padding-top:0;margin-top:.4rem}
+  .offline-cards li{margin:.35rem 0}
+  @media (max-width:560px){
+    header.top h1{font-size:1.4rem}
+    section.card{padding:1rem .9rem}
+    .statgrid{grid-template-columns:1fr 1fr}
+    .latlon{grid-template-columns:1fr}
+  }
+  @media print{
+    header.top .langrow,.btnrow{display:none !important}
+    header.top{print-color-adjust:exact;-webkit-print-color-adjust:exact}
+    body{background:#fff}
+    section.card{border:1px solid #999;break-inside:auto}
+    details.trace ul{display:block !important}
+  }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the planner</a>
+<header class="top">
+  <div class="wrap">
+    <h1>VayuSathi <span>वायु साथी — Urban Air Quality Assistant</span></h1>
+    <p data-en="Winter smog plan for your family: when to go out, what to do indoors, and what each choice saves — explained in plain numbers."
+       data-hi="आपके परिवार के लिए सर्दियों के धुएँ की योजना: कब बाहर जाएँ, घर के अंदर क्या करें, और हर फ़ैसले से क्या फ़ायदा — साफ़ आँकड़ों के साथ।">Winter smog plan for your family: when to go out, what to do indoors, and what each choice saves — explained in plain numbers.</p>
+    <div class="langrow" role="group" aria-label="Language / भाषा">
+      <button type="button" id="lang-en" aria-pressed="true">English</button>
+      <button type="button" id="lang-hi" aria-pressed="false" title="Headings and intro in Hindi; the rest stays in English">हिन्दी · शीर्षक</button>
+      <span aria-hidden="true">·</span>
+      <span id="offline-note">Live data from Open-Meteo · No account · No tracking</span>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+  <!-- STEP 1 : TODAY'S AIR -->
+  <section class="card" aria-labelledby="h-air">
+    <h2 id="h-air" data-en="1 · Today's air" data-hi="1 · आज की हवा">1 · Today's air</h2>
+    <p class="hint" data-en="VayuSathi fetches live hourly air data for your city from Open-Meteo (CAMS model output, keyless). If the fetch fails it falls back to cached data, or to a typed-in AQI. The numbers below are live readings, not presets."
+       data-hi="VayuSathi आपके शहर के लिए Open-Meteo से लाइव हवा का डेटा लाता है। अगर डेटा न मिले तो पुराना सहेजा डेटा या आपका डाला AQI इस्तेमाल होगा। नीचे के आँकड़े लाइव मॉडल रीडिंग हैं, पहले से तय नहीं।">VayuSathi fetches live hourly air data for your city from Open-Meteo (CAMS model output, keyless). If the fetch fails it falls back to cached data, or to a typed-in AQI. The numbers below are live model readings (CAMS forecast), not presets.</p>
+    <label for="city">City / शहर
+      <select id="city">
+        <option value="delhi">Delhi</option>
+        <option value="patna" selected>Patna</option>
+        <option value="lucknow">Lucknow</option>
+        <option value="kanpur">Kanpur</option>
+        <option value="varanasi">Varanasi</option>
+        <option value="mumbai">Mumbai</option>
+        <option value="bengaluru">Bengaluru</option>
+        <option value="custom">Other / enter AQI below</option>
+      </select>
+    </label>
+    <div class="locrow">
+      <span class="coords" id="city-coords">Patna — 25.59408°N, 85.13563°E (Open-Meteo geocoding)</span>
+    </div>
+    <div class="btnrow">
+      <button type="button" class="btn small" id="refresh-btn">Refresh live data</button>
+      <button type="button" class="btn ghost small" id="geo-btn">Use my location</button>
+      <button type="button" class="btn ghost small" id="demo-btn">Try demo data</button>
+      <button type="button" class="btn ghost small" id="offline-btn">Simulate offline</button>
+    </div>
+    <div class="latlon">
+      <label for="lat">Latitude (-90 to 90)
+        <input type="number" id="lat" min="-90" max="90" step="0.00001" placeholder="e.g. 25.59408">
+      </label>
+      <label for="lon">Longitude (-180 to 180)
+        <input type="number" id="lon" min="-180" max="180" step="0.00001" placeholder="e.g. 85.13563">
+      </label>
+    </div>
+    <div class="btnrow">
+      <button type="button" class="btn ghost small" id="coords-btn">Fetch live data for these coordinates</button>
+    </div>
+    <p class="hint" id="loc-note" aria-live="polite"></p>
+    <div class="statusline status-manual" id="aqi-status" role="status">
+      <span id="aqi-status-main">Manual readings — no live fetch yet.</span>
+      <span class="sub" id="aqi-status-sub">Press “Refresh live data” for the current Open-Meteo reading for Patna.</span>
+    </div>
+    <div id="strip-block" hidden>
+      <h3>Next 24 hours — hourly PM2.5 (µg/m³)</h3>
+      <div class="strip" id="strip" role="img" aria-label="Hourly PM2.5 profile for the next 24 hours"></div>
+      <div class="strip-hours" id="strip-hours" aria-hidden="true"></div>
+      <p class="hint" id="strip-note"></p>
+    </div>
+    <label for="aqi">Today's AQI (0–500) — overrides the city value
+      <span class="sub">Leave blank to use live data. Type a number to plan from a manual reading instead. Check it on your weather app or the CPCB Sameer app.</span>
+      <input type="number" id="aqi" min="0" max="500" step="1" placeholder="e.g. 342">
+    </label>
+    <p class="hint" id="aqi-note" aria-live="polite"></p>
+    <div class="bandbox band-poor" id="bandbox">
+      <div class="bignum" id="band-aqi">No reading yet</div>
+      <div id="band-name"><strong>No air reading yet</strong> — press “Refresh live data” for the live Open-Meteo reading, or type today's AQI below.</div>
+      <div id="band-pm">No PM2.5 value yet — VayuSathi shows no AQI until a real reading exists.</div>
+    </div>
+    <p class="hint" id="scales-note">European AQI is the scale Open-Meteo reports; the planning band maps the forecast PM2.5 mean to CPCB ranges for planning only — it is not a CPCB AQI.</p>
+  </section>
+
+  <!-- OFFLINE (no live data, no cache): general actions only, no plan -->
+  <section class="card" id="offline-section" hidden>
+    <h2>General actions — no live data right now</h2>
+    <p class="hint">Live air data is unavailable and there is no cached reading for this place, so VayuSathi cannot build a timed plan yet. These actions help on any bad-air day. Enter today's AQI above for a full plan with savings.</p>
+    <ul class="offline-cards">
+      <li><strong>Stay indoors until you have a reading</strong> — with no data VayuSathi will not guess the day's worst or best hours. Mornings are often the worst air of the day, but that is a typical pattern, not today's reading.</li>
+      <li><strong>If you must go out, wear a fitted N95 mask</strong> — a cloth mask does almost nothing against PM2.5; fit matters more than the label.</li>
+      <li><strong>Do outdoor things when the air looks clearest, and check the AQI first</strong> — midday is often cleaner than the morning, but without a reading VayuSathi will not name a window.</li>
+      <li><strong>Skip incense, agarbatti and candles today</strong> — one stick fills a closed room with fine smoke.</li>
+      <li><strong>Wet-mop floors instead of dry sweeping</strong> — a dry broom throws settled dust back into the air.</li>
+      <li><strong>Cook with the exhaust fan on and lids on pots</strong> — trap smoke at the source instead of letting it spread.</li>
+    </ul>
+    <p class="hint">Source note: these are general actions, not a plan for today's air. No live reading is being claimed, and no timed window is asserted without data.</p>
+  </section>
+
+  <!-- STEP 2 : HOUSEHOLD -->
+  <section class="card" aria-labelledby="h-home">
+    <h2 id="h-home" data-en="2 · Your household" data-hi="2 · आपका परिवार">2 · Your household</h2>
+    <fieldset>
+      <legend>Who is at home? (tick all that apply)</legend>
+      <div class="checks">
+        <label><input type="checkbox" id="m-kids"> Children under 5</label>
+        <label><input type="checkbox" id="m-kids2"> Children aged 5–12</label>
+        <label><input type="checkbox" id="m-elderly"> Elderly (60+)</label>
+        <label><input type="checkbox" id="m-asthma"> Asthma / breathing illness</label>
+        <label><input type="checkbox" id="m-pregnant"> Pregnant member</label>
+      </div>
+    </fieldset>
+    <label for="outdoor-h">Hours the family must spend outdoors today
+      <span class="sub">Add up the outdoor time for a typical member — school run, work, errands, play. If members differ a lot, use the person who is out most.</span>
+      <input type="range" id="outdoor-h" min="0" max="12" step="0.5" value="3">
+      <span id="outdoor-h-val" aria-live="polite">3 hours</span>
+    </label>
+    <label for="commute">Main commute
+      <select id="commute">
+        <option value="two-wheeler">Two-wheeler / scooter (open to the air)</option>
+        <option value="walk">Walking / cycling (open to the air)</option>
+        <option value="bus">Bus (shared, some exposure)</option>
+        <option value="metro">Metro (mostly enclosed)</option>
+        <option value="car">Car with windows up</option>
+        <option value="wfh">Work / study from home today</option>
+      </select>
+    </label>
+    <label for="fuel">Cooking fuel
+      <select id="fuel">
+        <option value="lpg">LPG / electric / PNG</option>
+        <option value="biomass">Wood / coal / dung (biomass chulha)</option>
+      </select>
+    </label>
+    <label for="seal">How well sealed is the home?
+      <select id="seal">
+        <option value="average">Average — normal doors/windows, some gaps</option>
+        <option value="leaky">Leaky — big gaps under doors, old windows</option>
+        <option value="sealed">Well sealed — weather-stripped, few gaps</option>
+      </select>
+    </label>
+    <fieldset>
+      <legend>Daily habits at home (tick all that apply)</legend>
+      <div class="checks">
+        <label><input type="checkbox" id="h-purifier"> Air purifier at home</label>
+        <label><input type="checkbox" id="h-incense"> Burn incense / agarbatti / candles daily</label>
+        <label><input type="checkbox" id="h-sweep" checked> Dry-sweep floors (broom) daily</label>
+        <label><input type="checkbox" id="h-exhaust" checked> Kitchen has a working exhaust fan / chimney</label>
+      </div>
+    </fieldset>
+    <div class="btnrow">
+      <button type="button" class="btn" id="plan-btn">Plan my day →</button>
+      <button type="button" class="btn ghost" id="reset-btn">Reset</button>
+    </div>
+  </section>
+
+  <!-- RESULTS -->
+  <section class="card" id="results" aria-labelledby="h-plan" hidden>
+    <h2 id="h-plan" tabindex="-1" data-en="Your plan for today" data-hi="आज की आपकी योजना">Your plan for today</h2>
+    <div id="budget-block"></div>
+    <h3 data-en="When to do what" data-hi="कब क्या करें">When to do what</h3>
+    <ol class="timeline" id="timeline"></ol>
+    <h3 data-en="Your recommendations — tick what you will do" data-hi="आपकी सलाह — जो करेंगे उस पर टिक करें">Your recommendations — tick what you will do</h3>
+    <p class="hint">Ticked items are applied to the budget above — untick one to see what it costs you. Free items first, then biggest savings. Items that would not help this household stay hidden automatically; unticked items stay visible so you can re-tick them.</p>
+    <div id="rec-list"></div>
+    <details class="trace" id="trace-box">
+      <summary>Why this plan — see the reasoning</summary>
+      <ul id="trace-list"></ul>
+    </details>
+    <div class="btnrow">
+      <button type="button" class="btn" id="print-btn">Print my plan</button>
+      <button type="button" class="btn ghost" id="export-btn">Export plan (.txt)</button>
+      <button type="button" class="btn ghost" id="checks-btn">Run self-checks</button>
+    </div>
+    <div class="checks-out" id="checks-out" hidden></div>
+    <div class="note"><strong>Honest note:</strong> impact figures are planning estimates from the
+      factors and arithmetic shown in “Why this plan” — not clinical outcomes.
+      If anyone has chest pain, severe breathlessness or a child struggling to breathe,
+      seek medical care immediately; no app replaces that.</div>
+  </section>
+</main>
+
+<footer>
+  <p><strong>Assumptions (full list in the README):</strong> AQI bands follow CPCB
+  breakpoints; PM2.5 values are mid-band estimates (Severe 300 is a planning
+  assumption — the band is open-ended); indoor air is a fraction of outdoor
+  air depending on how sealed the home is; the daily budget is India's NAAQS
+  24-hour PM2.5 standard (60 µg/m³ × 24 h), or 600 for vulnerable members
+  (WHO interim target 4). VayuSathi runs entirely in your browser — no account,
+  no uploads, no tracking, one keyless fetch to Open-Meteo each time you refresh
+  live data (the request carries your coordinates, and Open-Meteo also sees
+  the usual IP metadata; a failed fetch is retried once). Live
+  readings are CAMS model output (45 km global resolution), not street-sensor
+  readings.</p>
+  <p>Built for PromptWars Challenge 06 — Urban Air Quality Assistant. v2 runs on the
+  same transparent local engine, fed by live Open-Meteo hourly data; the GenAI
+  integration point is documented in the README. No live GenAI call is made —
+  the deterministic engine is the plan source.</p>
+</footer>
+<script>
+"use strict";
+/* =====================================================================
+   VayuSathi — Urban Air Quality Assistant (v2)
+   Architecture: DATA (bands, cities, recommendations) -> ENGINE (pure
+   functions: state, segments, exposure) -> RENDER (DOM). The engine is
+   a deterministic implementation of PROMPT-TEMPLATE.md — the exact
+   prompt an LLM would receive. A live LLM can replace the engine
+   through callAssistant() without changing the UI; no key was available
+   in this workspace, so v2 makes no GenAI call — it fetches live
+   Open-Meteo data, and the deterministic engine is the plan source.
+   ===================================================================== */
+const Vayu = (() => {
+  /* ---------- DATA ---------- */
+  // CPCB AQI bands. pm25 = representative PM2.5 (µg/m3) used for maths:
+  // the mid-point of each band's CPCB PM2.5 range (Good 0–30, Satisfactory
+  // 31–60, Moderate 61–90, Poor 91–120, Very Poor 121–250). Severe is
+  // open-ended (250+), so 300 is a planning assumption, not a mid-band value.
+  const BANDS = [
+    { min: 0,   max: 50,  name: "Good",        pm25: 15,  cls: "band-good",
+      advice: "Air is fine. Normal outdoor activity is OK." },
+    { min: 51,  max: 100, name: "Satisfactory", pm25: 45, cls: "band-mod",
+      advice: "Minor discomfort for sensitive people. Usual outdoor activity is fine." },
+    { min: 101, max: 200, name: "Moderate",     pm25: 75,  cls: "band-mod",
+      advice: "Breathing discomfort for people with lung or heart disease. Keep exertion moderate." },
+    { min: 201, max: 300, name: "Poor",        pm25: 105, cls: "band-poor",
+      advice: "Breathing discomfort on prolonged exposure. Cut outdoor time, especially in the morning." },
+    { min: 301, max: 400, name: "Very Poor",   pm25: 185, cls: "band-poor",
+      advice: "Breathing discomfort on prolonged exposure; avoid outdoor exertion in the morning." },
+    { min: 401, max: 500, name: "Severe",      pm25: 300, cls: "band-bad",
+      advice: "Serious health effects even for healthy people. Stay indoors as much as possible; N95 if you must go out." },
+  ];
+  // City presets. aqi = typical winter-morning AQI (planning value, used
+  // only when no live data and no manual AQI exist). lat/lon verified
+  // against the Open-Meteo geocoding API (keyless) on 27 Nov 2026.
+  const CITIES = {
+    delhi:     { aqi: 380, lat: 28.65195, lon: 77.23149 },
+    patna:     { aqi: 320, lat: 25.59408, lon: 85.13563 },
+    lucknow:   { aqi: 300, lat: 26.83928, lon: 80.92313 },
+    kanpur:    { aqi: 330, lat: 26.46523, lon: 80.34975 },
+    varanasi:  { aqi: 290, lat: 25.31668, lon: 83.01041 },
+    mumbai:    { aqi: 150, lat: 19.07283, lon: 72.88261 },
+    bengaluru: { aqi: 90,  lat: 12.97194, lon: 77.59369 },
+  };
+  const CITY_LABELS = { delhi: "Delhi", patna: "Patna", lucknow: "Lucknow",
+    kanpur: "Kanpur", varanasi: "Varanasi", mumbai: "Mumbai", bengaluru: "Bengaluru" };
+  // European AQI bands (Open-Meteo `european_aqi`, EAQI scale). Half-open:
+  // [0,20) Good, [20,40) Fair, [40,60) Moderate, [60,80) Poor,
+  // [80,100) Very Poor, [100,inf) Extremely Poor.
+  const EU_AQI_BANDS = [
+    { min: 0,   name: "Good",           cls: "band-good" },
+    { min: 20,  name: "Fair",           cls: "band-mod" },
+    { min: 40,  name: "Moderate",       cls: "band-mod" },
+    { min: 60,  name: "Poor",           cls: "band-poor" },
+    { min: 80,  name: "Very Poor",      cls: "band-poor" },
+    { min: 100, name: "Extremely Poor", cls: "band-bad" },
+  ];
+  function euBandFor(aqi) {
+    const a = Math.max(0, Math.round(aqi || 0));
+    let b = EU_AQI_BANDS[0];
+    for (const cand of EU_AQI_BANDS) if (a >= cand.min) b = cand;
+    return b;
+  }
+  // CPCB band from a MEASURED PM2.5 value, using the official CPCB PM2.5
+  // breakpoint ranges (Good 0-30, Satisfactory 31-60, Moderate 61-90,
+  // Poor 91-120, Very Poor 121-250, Severe 250+). This is the official
+  // table applied in reverse — the exact inverse of the band.pm25
+  // mapping — not an invented conversion. Used for engine gating and
+  // timeline severity in live mode; the DISPLAYED headline is always the
+  // source-reported European AQI, labelled as such.
+  function bandForPm25(pm25) {
+    const v = Math.max(0, pm25 || 0);
+    if (v <= 30) return BANDS[0];
+    if (v <= 60) return BANDS[1];
+    if (v <= 90) return BANDS[2];
+    if (v <= 120) return BANDS[3];
+    if (v <= 250) return BANDS[4];
+    return BANDS[5];
+  }
+  // ---- Live data (Open-Meteo Air Quality API, keyless) ----
+  const OM_BASE = "https://air-quality-api.open-meteo.com/v1/air-quality";
+  const CACHE_PREFIX = "vayusathi.aqi.";
+  const STALE_MS = 60 * 60 * 1000;      // cached readings older than 60 min are STALE
+  const FETCH_TIMEOUT_MS = 10000;       // 10 s timeout, one retry, then STALE/OFFLINE
+  // DEMO sample — bundled, labelled DEMO DATA wherever shown, entered only
+  // via the explicit "Try demo data" button. Delhi, PM2.5 185 ug/m3
+  // (Very Poor mid-band), European AQI 84. The 24-hour series is a
+  // fixed morning-peak shape with exact mean 185 — a sample, never live data.
+  const SAMPLE = {
+    label: "Delhi (demo sample)",
+    euAqi: 84,
+    pm25: [155, 150, 155, 165, 180, 210, 240, 250, 235, 205, 180, 155,
+           145, 140, 145, 155, 170, 190, 210, 230, 220, 205, 185, 165],
+  };
+  function cacheKey(lat, lon) {
+    return CACHE_PREFIX + Number(lat).toFixed(5) + "," + Number(lon).toFixed(5);
+  }
+  // A series is usable for a LIVE plan only when it holds exactly 24
+  // finite, non-negative PM2.5 and European AQI values. Anything shorter,
+  // or containing nulls/negatives, is rejected — null must never become 0.
+  function isValidSeries(d) {
+    if (!d || !Array.isArray(d.pm25) || d.pm25.length !== 24) return false;
+    if (!Array.isArray(d.euAqi) || d.euAqi.length !== 24) return false;
+    const ok = v => typeof v === "number" && Number.isFinite(v) && v >= 0;
+    return d.pm25.every(ok) && d.euAqi.every(ok);
+  }
+  function readCache(lat, lon) {
+    try {
+      if (typeof localStorage === "undefined") return null;
+      const raw = localStorage.getItem(cacheKey(lat, lon));
+      if (!raw) return null;
+      const d = JSON.parse(raw);
+      if (!isValidSeries(d)) return null;
+      return d;
+    } catch (e) { return null; }
+  }
+  function writeCache(lat, lon, data) {
+    try {
+      if (typeof localStorage === "undefined") return;
+      localStorage.setItem(cacheKey(lat, lon), JSON.stringify(data));
+    } catch (e) {}
+  }
+  // Mode from fetch outcome + cache. Cache fallback is always STALE (it is
+  // not a live reading); the status line always shows its original
+  // timestamp, and older than 60 min gets the stronger stale warning.
+  function decideMode(fetchOk, cache) {
+    if (fetchOk) return "live";
+    if (isValidSeries(cache)) return "stale";
+    return "offline";
+  }
+  // IST conversion that is correct in ANY runtime timezone: fixed
+  // Asia/Kolkata via Intl, never local-offset arithmetic (the old
+  // getTimezoneOffset()+330 formula was a no-op in IST).
+  const IST_FMT = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata",
+    year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  function istParts(date) {
+    const p = {};
+    for (const x of IST_FMT.formatToParts(date)) p[x.type] = x.value;
+    return { year: +p.year, month: +p.month, day: +p.day,
+      hour: +p.hour, minute: +p.minute };
+  }
+  function staleLabel(cache) {
+    if (!cache || !cache.fetchedAt) return "Cached reading (time unknown)";
+    const d = new Date(cache.fetchedAt);
+    if (Number.isNaN(d.getTime())) return "Cached reading (time unknown)";
+    const ist = istParts(d);
+    const hh = String(ist.hour).padStart(2, "0");
+    const mm = String(ist.minute).padStart(2, "0");
+    return "Cached " + hh + ":" + mm + " IST";
+  }
+  function istNowParts() {
+    return istParts(new Date());
+  }
+  // "live" | "stale" | "offline" for a cached reading's age. STALE_MS is
+  // 60 minutes: a reading older than that is STALE, never LIVE.
+  function ageStatus(fetchedAtMs, nowMs, hasCache) {
+    if (fetchedAtMs == null || Number.isNaN(fetchedAtMs)) return hasCache ? "stale" : "offline";
+    return (nowMs - fetchedAtMs) <= STALE_MS ? "live" : "stale";
+  }
+  // "YYYY-MM-DDTHH:00" for the current IST hour, plus the 23 hours after.
+  function hourStringsFrom(parts) {
+    const out = [];
+    let y = parts.year, m = parts.month, d = parts.day, h = parts.hour;
+    for (let i = 0; i < 24; i++) {
+      out.push(String(y).padStart(4, "0") + "-" + String(m).padStart(2, "0") + "-" +
+        String(d).padStart(2, "0") + "T" + String(h).padStart(2, "0") + ":00");
+      h++;
+      if (h === 24) {
+        h = 0;
+        const next = new Date(Date.UTC(y, m - 1, d) + 86400000);
+        y = next.getUTCFullYear(); m = next.getUTCMonth() + 1; d = next.getUTCDate();
+      }
+    }
+    return out;
+  }
+  // Parse an Open-Meteo air-quality JSON payload into exactly 24 hourly
+  // values starting at the current IST hour. Returns null when the payload
+  // is missing hourly data, has fewer than 24 values, or contains a null,
+  // non-finite or negative value — a short or dirty payload is never
+  // silently treated as a valid 24 h day. `nowIso` is injectable for tests.
+  function parseAirQuality(json, nowIso) {
+    if (!json || !json.hourly || !Array.isArray(json.hourly.time) ||
+        !Array.isArray(json.hourly.pm2_5) || !Array.isArray(json.hourly.european_aqi)) return null;
+    const times = json.hourly.time;
+    const n = times.length;
+    if (n < 12 || json.hourly.pm2_5.length < n || json.hourly.european_aqi.length < n) return null;
+    const parts = nowIso ? (function () {
+      const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2})/.exec(nowIso);
+      return m ? { year: +m[1], month: +m[2], day: +m[3], hour: +m[4] } : istNowParts();
+    })() : istNowParts();
+    const start = String(parts.year).padStart(4, "0") + "-" + String(parts.month).padStart(2, "0") + "-" +
+      String(parts.day).padStart(2, "0") + "T" + String(parts.hour).padStart(2, "0") + ":00";
+    let idx = times.indexOf(start);
+    if (idx < 0) {
+      // Fallback: first entry at or after the current hour, else the last 24.
+      idx = -1;
+      for (let i = 0; i < n; i++) if (times[i] >= start) { idx = i; break; }
+      if (idx < 0) idx = Math.max(0, n - 24);
+    }
+    const take = Math.min(24, n - idx);
+    if (take < 24) return null;
+    const pm25 = json.hourly.pm2_5.slice(idx, idx + take);
+    const euAqi = json.hourly.european_aqi.slice(idx, idx + take);
+    const finiteNonNeg = v => typeof v === "number" && Number.isFinite(v) && v >= 0;
+    if (!pm25.every(finiteNonNeg) || !euAqi.every(finiteNonNeg)) return null;
+    const us = Array.isArray(json.hourly.us_aqi) ? json.hourly.us_aqi : null;
+    return {
+      times: times.slice(idx, idx + take),
+      pm25, euAqi,
+      usAqi: us ? us.slice(idx, idx + take) : euAqi.slice(),
+      fetchedAt: new Date().toISOString(),
+    };
+  }
+  // Model-shape factors. Morning window = clock 05:00-07:59, midday
+  // window = clock 11:00-14:59. Both factors are the window mean divided
+  // by the 24 h mean, clamped to [0.5, 2.0]. If either window has no data,
+  // fall back to the fixed factors for that window only. Null, non-finite
+  // and negative values are excluded, never coerced to 0.
+  function liveFactors(series) {
+    const pairs = [];
+    (series.pm25 || []).forEach((v, i) => {
+      if (typeof v === "number" && Number.isFinite(v) && v >= 0)
+        pairs.push({ t: (series.times || [])[i], v });
+    });
+    if (!pairs.length) return { mean: 0, peakF: PEAK_F, normalF: NORMAL_F };
+    const vals = pairs.map(p => p.v);
+    const mean = vals.reduce((a, b) => a + b, 0) / vals.length;
+    function windowMean(hours) {
+      const pick = [];
+      pairs.forEach(p => {
+        const hh = p.t ? parseInt(p.t.slice(11, 13), 10) : NaN;
+        if (hours.indexOf(hh) !== -1) pick.push(p.v);
+      });
+      if (!pick.length) return null;
+      return pick.reduce((a, b) => a + b, 0) / pick.length;
+    }
+    const morning = windowMean([5, 6, 7]);
+    const midday = windowMean([11, 12, 13, 14]);
+    const clamp = (f) => Math.max(0.5, Math.min(2.0, f));
+    return {
+      mean,
+      peakF: morning == null || mean <= 0 ? PEAK_F : clamp(morning / mean),
+      normalF: midday == null || mean <= 0 ? NORMAL_F : clamp(midday / mean),
+    };
+  }
+  // Best/worst 3-hour windows (rolling mean over the 24 hourly values).
+  // Used by the hourly strip: the worst window gets the red outline, the
+  // best gets the green one. Returns indices + means, or nulls when
+  // there are fewer than 3 values.
+  function bestWorstWindows(series) {
+    const vals = series.pm25 || [];
+    if (vals.length < 3) return { worst: null, best: null };
+    let worst = null, best = null;
+    for (let i = 0; i + 2 < vals.length; i++) {
+      const m = (vals[i] + vals[i + 1] + vals[i + 2]) / 3;
+      if (!worst || m > worst.mean) worst = { start: i, mean: m };
+      if (!best || m < best.mean) best = { start: i, mean: m };
+    }
+    return { worst, best };
+  }
+  // Test helper: build a deterministic 24-value series with the given
+  // mean and shape. Times start at 2026-11-27T00:00 (clock hours 0-23).
+  function makeSeries(mean, shape) {
+    const vals = [];
+    for (let h = 0; h < 24; h++) {
+      let f = 1;
+      if (shape === "morning-peak") f = (h >= 5 && h <= 7) ? 1.6 : ((h >= 11 && h <= 14) ? 0.7 : 0.95);
+      else if (shape === "midday-best") f = (h >= 5 && h <= 7) ? 1.5 : ((h >= 11 && h <= 14) ? 0.6 : 0.95);
+      vals.push(mean * f);
+    }
+    const m = vals.reduce((a, b) => a + b, 0) / 24;
+    const scaled = vals.map(v => v * mean / m);
+    const times = [];
+    for (let h = 0; h < 24; h++) times.push("2026-11-27T" + String(h).padStart(2, "0") + ":00");
+    return { times, pm25: scaled };
+  }
+  // Fetch the next 24 hours of air data for a coordinate. 10 s timeout,
+  // one retry. The timeout covers the whole fetch INCLUDING res.json() —
+  // the timer is cleared only after the body has been parsed. Throws on
+  // failure (caller decides STALE vs OFFLINE). `fetcher` is injectable for
+  // tests (defaults to the global fetch); `opts.timeoutMs` and
+  // `opts.signal` (an outer AbortSignal, e.g. superseded by a newer
+  // request) are injectable for tests and for the request race guard.
+  async function fetchAirQuality(lat, lon, fetcher, opts) {
+    const o = opts || {};
+    const timeoutMs = (typeof o.timeoutMs === "number") ? o.timeoutMs : FETCH_TIMEOUT_MS;
+    const doFetch = fetcher || (typeof fetch !== "undefined" ? fetch : null);
+    if (!doFetch) throw new Error("no fetch available");
+    const url = OM_BASE + "?latitude=" + encodeURIComponent(lat) +
+      "&longitude=" + encodeURIComponent(lon) +
+      "&hourly=pm2_5,european_aqi,us_aqi&timezone=Asia%2FKolkata&forecast_days=2";
+    let lastErr = null;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      if (o.signal && o.signal.aborted) throw new Error("fetch superseded by a newer request");
+      const ctrl = (typeof AbortController !== "undefined") ? new AbortController() : null;
+      const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
+      const onOuterAbort = () => { if (ctrl) ctrl.abort(); };
+      if (o.signal && ctrl) o.signal.addEventListener("abort", onOuterAbort);
+      try {
+        const res = await doFetch(url, ctrl ? { signal: ctrl.signal } : undefined);
+        if (!res || !res.ok) throw new Error("HTTP " + (res ? res.status : "no response"));
+        const json = await res.json();
+        const parsed = parseAirQuality(json);
+        if (!parsed) throw new Error("unusable payload");
+        parsed.latitude = lat; parsed.longitude = lon;
+        return parsed;
+      } catch (e) { lastErr = e; }
+      finally {
+        if (timer) clearTimeout(timer);
+        if (o.signal && ctrl) o.signal.removeEventListener("abort", onOuterAbort);
+      }
+    }
+    throw lastErr || new Error("fetch failed");
+  }
+  // Infiltration: fraction of outdoor PM2.5 that gets indoors (windows shut).
+  const INFIL = { leaky: 0.70, average: 0.50, sealed: 0.35 };
+  // Commute: PM2.5 factor for 1 hour of the outdoor day spent commuting.
+  const COMMUTE_F = { "two-wheeler": 1.00, walk: 1.00, bus: 0.70, metro: 0.60,
+                      car: 0.50, wfh: 0.00 };
+  // Daily exposure budget. Basis: India's NAAQS 24-hour PM2.5 standard,
+  // 60 µg/m³ × 24 h = 1,440 µg/m³·h. (WHO's 2021 PM2.5 24-hour guideline
+  // is 15 µg/m³ — far stricter. 45 µg/m³ is the WHO PM10 figure, NOT
+  // PM2.5, and must never be quoted as the PM2.5 guideline.)
+  const NAAQS_BUDGET = 60 * 24;            // 1,440 µg/m³·h
+  // Stricter budget for vulnerable members: WHO interim target 4 for
+  // PM2.5, 25 µg/m³ × 24 h = 600 µg/m³·h.
+  const VULNERABLE_BUDGET = 25 * 24;       // 600 µg/m³·h
+  const PEAK_F = 1.15;                 // morning inversion peak multiplier
+  const NORMAL_F = 0.85;               // midday outdoor multiplier
+
+  function bandFor(aqi) {
+    const a = Math.max(0, Math.min(500, Math.round(aqi || 0)));
+    return BANDS.find(b => a >= b.min && a <= b.max) || BANDS[5];
+  }
+
+  /* ---------- ENGINE ---------- */
+  // State holds every factor the recommendations can change. Exposure is
+  // always recomputed from state, so each recommendation's saving is its
+  // true marginal effect given the ones already applied.
+  function initialState(profile, band, opts) {
+    const o = opts || {};
+    const pm25 = (typeof o.pm25 === "number") ? o.pm25 : band.pm25;
+    const peakF = (typeof o.peakF === "number") ? o.peakF : PEAK_F;
+    const normalF = (typeof o.normalF === "number") ? o.normalF : NORMAL_F;
+    const outH = Math.max(0, Math.min(12, profile.outdoorHours));
+    const peakH = Math.min(outH, 2);            // first 2 outdoor hours hit the morning peak
+    const normH = Math.max(0, outH - peakH);
+    const commuteH = (profile.commute !== "wfh" && normH > 0) ? Math.min(1, normH) : 0;
+    const inH = 24 - outH;
+    return {
+      pm25, peakF, normalF, outH, peakH, normH, commuteH,
+      inDayH: inH * 0.6, inNightH: inH * 0.4,
+      infilDay: INFIL[profile.seal] ?? 0.5,
+      infilNight: INFIL[profile.seal] ?? 0.5,
+      hasPurifier: !!profile.purifier,
+      maskF: 1.0, purifierF: 1.0, nightSealF: 1.0,
+      commuteF: COMMUTE_F[profile.commute] ?? 1.0,
+      // Cooking smoke. A working exhaust already halves it at baseline,
+      // so those homes start mitigated and the exhaust tip does not apply.
+      cookAdd: (profile.fuel === "biomass" ? 60 : 10) * (profile.exhaust ? 0.5 : 1),
+      cookH: profile.fuel === "biomass" ? 2 : 1,      // cooking hours
+      cookMitigated: !!profile.exhaust,
+      incenseOn: profile.incense, incenseAdd: 40, incenseH: 1,
+      sweepOn: profile.sweep, sweepAdd: 25, sweepH: 0.5,
+    };
+  }
+  function segments(s) {
+    const segs = [
+      { label: "Outdoor — morning peak",   h: s.peakH,            conc: s.pm25 * s.peakF,   f: s.maskF },
+      { label: "Outdoor — rest of day",    h: Math.max(0, s.normH - s.commuteH), conc: s.pm25 * s.normalF, f: s.maskF },
+      { label: "Commute",                  h: s.commuteH,         conc: s.pm25 * s.commuteF, f: s.maskF },
+      { label: "Indoor — day",             h: s.inDayH,           conc: s.pm25 * s.infilDay * s.purifierF, f: 1 },
+      { label: "Indoor — night",           h: s.inNightH,         conc: s.pm25 * s.infilNight * s.purifierF * s.nightSealF, f: 1 },
+      { label: "Cooking (added smoke)",    h: s.cookH,            conc: s.cookAdd,        f: 1 },
+    ];
+    if (s.incenseOn) segs.push({ label: "Incense / candles", h: s.incenseH, conc: s.incenseAdd, f: 1 });
+    if (s.sweepOn)   segs.push({ label: "Dry sweeping (dust)", h: s.sweepH, conc: s.sweepAdd, f: 1 });
+    return segs;
+  }
+  function exposure(s) {
+    return segments(s).reduce((t, g) => t + g.h * g.conc * g.f, 0);
+  }
+  function dayHoursSum(s) {
+    // The 24-hour day must always add up (spike terms sit on top of it).
+    return s.peakH + s.normH + s.inDayH + s.inNightH;
+  }
+  function budgetFor(profile) {
+    return (profile.kids || profile.kids2 || profile.elderly || profile.asthma || profile.pregnant)
+      ? VULNERABLE_BUDGET : NAAQS_BUDGET;
+  }
+
+  /* ---------- RECOMMENDATIONS ----------
+     Each item: applies(state, profile, band) and apply(state) which
+     mutates state and returns { saved, note }. Savings are computed
+     as exposure before minus after, so they never double-count. */
+  const RECS = [
+    { id: "mask", group: "Daily routines",
+      title: "Wear a fitted N95 mask for every outdoor hour",
+      detail: "A well-fitted N95 cuts the PM2.5 you breathe in by roughly 70% (planning estimate — see the trace). A cloth mask or loose surgical mask does almost nothing against PM2.5 — fit matters more than the label. Replace the mask when it gets damp or damaged.",
+      cost: "low", costLabel: "Low cost (typically ₹100–200, reusable for days)",
+      applies: (s, p, b) => s.outH >= 0.5 && b.min >= 201,
+      apply: s => { const before = exposure(s); s.maskF = 0.3; return { saved: before - exposure(s) }; } },
+    { id: "shift", group: "Daily routines",
+      title: "Move outdoor time to 11 AM – 3 PM",
+      detail: "Morning air is worst (temperature inversion traps smoke near the ground). The same hour outdoors at midday carries roughly a quarter less PM2.5 than at 7 AM.",
+      cost: "free", costLabel: "Free",
+      applies: (s, p, b) => s.peakH >= 1 && b.min >= 101,
+      apply: s => { const before = exposure(s); s.peakH -= 1; s.normH += 1; return { saved: before - exposure(s) }; } },
+    { id: "wfh", group: "Daily routines",
+      title: "Work / study from home today",
+      detail: "On a Severe day the single biggest saving is not going out at all. One avoided commute hour plus the outdoor hours around it is worth more than any gadget.",
+      cost: "free", costLabel: "Free (if your work allows)",
+      applies: (s, p, b) => b.min >= 401 && p.commute !== "wfh" && s.outH >= 1,
+      apply: s => { const before = exposure(s);
+        const moved = Math.min(2, s.outH);
+        const fromNorm = Math.min(moved, s.normH);
+        const fromPeak = Math.min(moved - fromNorm, s.peakH);
+        s.normH -= fromNorm; s.peakH -= fromPeak;
+        const freed = fromNorm + fromPeak;
+        s.inDayH += freed; s.outH = s.peakH + s.normH; s.commuteH = 0;
+        return { saved: before - exposure(s) }; } },
+    { id: "kids-in", group: "Daily routines",
+      title: "Keep children indoors today — no outdoor play",
+      detail: "Children breathe faster and their lungs are still developing, so the same air hits them harder. On Very Poor and Severe days, indoor play beats the park.",
+      cost: "free", costLabel: "Free",
+      applies: (s, p, b) => (p.kids || p.kids2) && b.min >= 301 && s.outH >= 1,
+      apply: s => { const before = exposure(s);
+        const cut = Math.min(1.5, s.outH);
+        const fromNorm = Math.min(cut, s.normH);
+        const fromPeak = Math.min(cut - fromNorm, s.peakH);
+        s.normH -= fromNorm; s.peakH -= fromPeak;
+        const freed = fromNorm + fromPeak;
+        s.inDayH += freed; s.outH = s.peakH + s.normH;
+        s.commuteH = Math.min(s.commuteH, s.normH);
+        return { saved: before - exposure(s) }; } },
+    { id: "metro", group: "Low-emission alternatives",
+      title: "Take the metro / bus instead of an open-air trip",
+      detail: "On a two-wheeler you breathe street-level air directly. A metro ride cuts that hour's exposure by roughly 40% (planning estimate — see the trace) — and it is also the lowest-emission way to make the trip. If the metro doesn't serve your route, a bus is the next best option.",
+      cost: "low", costLabel: "Low cost (fare vs fuel)",
+      applies: (s, p, b) => (p.commute === "two-wheeler" || p.commute === "walk") && s.commuteH > 0 && b.min >= 101,
+      apply: s => { const before = exposure(s); s.commuteF = 0.60; return { saved: before - exposure(s) }; } },
+    { id: "cook-lpg", group: "Low-emission alternatives",
+      title: "Cook on LPG / electric today, not biomass",
+      detail: "A wood or dung chulha fills the kitchen with smoke — it is the biggest indoor source in the house. One day on LPG removes it.",
+      cost: "low", costLabel: "Low cost (one LPG day)",
+      applies: (s, p, b) => p.fuel === "biomass",
+      apply: s => { const before = exposure(s); s.cookAdd = 10; s.cookH = 1; return { saved: before - exposure(s) }; } },
+    { id: "exhaust", group: "Indoor air hacks",
+      title: "Cook with the exhaust fan on and lids on pots",
+      detail: "A running exhaust plus lids traps smoke at the source instead of letting it spread through the house. Works with any fuel.",
+      cost: "free", costLabel: "Free",
+      applies: (s, p, b) => !s.cookMitigated && b.min >= 101,
+      apply: s => { const before = exposure(s); s.cookAdd *= 0.5; s.cookMitigated = true; return { saved: before - exposure(s) }; } },
+    { id: "ventilate", group: "Indoor air hacks",
+      title: "Open windows only 12–3 PM, briefly",
+      detail: "Ventilating at midday brings in the cleanest air of the day. Morning ventilation pulls the worst air straight in — keep windows shut until late morning.",
+      cost: "free", costLabel: "Free",
+      applies: (s, p, b) => b.min >= 101 && b.min < 401,
+      apply: s => { const before = exposure(s); s.infilDay *= 0.85; return { saved: before - exposure(s) }; } },
+    { id: "seal-night", group: "Indoor air hacks",
+      title: "Seal the house tonight — damp towel under doors",
+      detail: "On Severe days the night is long and the air stays bad. A damp towel blocks the gap under the door so the night air stays out of the bedroom.",
+      cost: "free", costLabel: "Free",
+      applies: (s, p, b) => b.min >= 301,
+      apply: s => { const before = exposure(s); s.nightSealF = 0.7; return { saved: before - exposure(s) }; } },
+    { id: "purifier", group: "Indoor air hacks",
+      title: "Run the air purifier all day (doors and windows shut)",
+      detail: "A purifier only helps in a closed room. Run it where the family spends the day, on the highest setting for the first hour, then steady.",
+      cost: "low", costLabel: "Running cost only",
+      applies: (s, p, b) => p.purifier && s.purifierF === 1 && b.min >= 101,
+      apply: s => { const before = exposure(s); s.purifierF = 0.35; return { saved: before - exposure(s) }; } },
+    { id: "no-incense", group: "Indoor air hacks",
+      title: "Skip incense, agarbatti and candles today",
+      detail: "Burning incense fills a closed room with fine smoke — one stick adds a measurable plume on top of the room's air. It is the easiest indoor source to remove — just don't light it today.",
+      cost: "free", costLabel: "Free",
+      applies: (s, p, b) => p.incense && b.min >= 101,
+      apply: s => { const before = exposure(s); s.incenseOn = false; return { saved: before - exposure(s) }; } },
+    { id: "wet-mop", group: "Indoor air hacks",
+      title: "Wet-mop floors instead of dry sweeping",
+      detail: "A dry broom throws settled dust back into the air you breathe. A damp mop traps it instead. Same floor, far less dust in the air.",
+      cost: "free", costLabel: "Free",
+      applies: (s, p, b) => p.sweep && b.min >= 101,
+      apply: s => { const before = exposure(s); s.sweepOn = false; return { saved: before - exposure(s) }; } },
+    { id: "plants-note", group: "Indoor air hacks", alwaysShow: true,
+      title: "Houseplants will not clean your air — don't rely on them",
+      detail: "Honest note: you would need hundreds of plants per room to dent PM2.5. Keep plants because they are pleasant, not because they filter air. Spend the effort on ventilation and the purifier instead.",
+      cost: "free", costLabel: "Free (saves you a purchase)",
+      applies: (s, p, b) => b.min >= 101,
+      apply: s => ({ saved: 0, note: "No exposure change — this one saves money and false confidence." }) },
+  ];
+
+  // Core plan builder. Manual mode passes the CPCB band + its mid-band
+  // PM2.5 + the fixed x1.15/x0.85 factors. Live mode passes the band
+  // derived from the modelled 24 h mean PM2.5 + the mean + the
+  // model-shape factors from liveFactors(). Same segments, same
+  // recommendations, same savings maths — only the inputs differ.
+  // Disabled recommendations are returned in `disabledItems` (with their
+  // would-be saving against the current plan) so the UI renders them as
+  // visibly disabled rows with their own re-enable control — an unticked
+  // item never disappears from the DOM.
+  function computePlanCore(profile, band, pm25, peakF, normalF, enabled, sourceLine) {
+    const budget = budgetFor(profile);
+    const baseState = initialState(profile, band, { pm25, peakF, normalF });
+    const baseline = exposure(baseState);
+    // Apply every applicable recommendation in list order, measuring each
+    // one's marginal saving. List order is deliberate: protection first,
+    // then behaviour, then indoor fixes — so marginal savings are honest.
+    // `enabled` (a Set of ids, or null for all) lets the UI toggle items.
+    const state = initialState(profile, band, { pm25, peakF, normalF });
+    const items = [];
+    const disabledItems = [];
+    for (const rec of RECS) {
+      if (!rec.applies(state, profile, band)) continue;
+      if (enabled && !enabled.has(rec.id)) {
+        const probe = JSON.parse(JSON.stringify(state));
+        const probeBefore = exposure(probe);
+        const res = rec.apply(probe);
+        const wouldSave = Math.max(0, probeBefore - exposure(probe));
+        disabledItems.push({ ...rec, saved: wouldSave, note: (res && res.note) || "" });
+        continue;
+      }
+      // A recommendation only appears if it actually helps THIS household.
+      // (Staying home can lose to a masked hour outdoors when the home has
+      // no purifier — the probe below catches that instead of showing a
+      // zero-saving item. alwaysShow items, e.g. the myth-buster, skip it.)
+      if (!rec.alwaysShow) {
+        const probe = JSON.parse(JSON.stringify(state));
+        const probeBefore = exposure(probe);
+        rec.apply(probe);
+        if (exposure(probe) >= probeBefore - 1) continue;
+      }
+      const before = exposure(state);
+      const res = rec.apply(state);
+      const saved = Math.max(0, before - exposure(state));
+      items.push({ ...rec, saved, note: res.note || "" });
+    }
+    items.sort((a, b) => b.saved - a.saved);
+    disabledItems.sort((a, b) => b.saved - a.saved);
+    const planned = exposure(state);
+    // Trace uses the household's ORIGINAL sealing (before any action
+    // changed it), plus whether a purifier is owned at all.
+    const trace = buildTrace(profile, band, budget, baseline, baseState.infilDay, sourceLine, pm25, peakF, normalF);
+    return { band, budget, baseline, planned, items, disabledItems, state, trace };
+  }
+  function computePlan(profile, aqi, enabled) {
+    const band = bandFor(aqi);
+    return computePlanCore(profile, band, band.pm25, PEAK_F, NORMAL_F, enabled, null);
+  }
+  // Live mode: series = { times: [...24 ISO], pm25: [...24 numbers] }.
+  // The engine's concentration is the modelled 24 h mean (CAMS forecast);
+  // the morning / midday factors are derived from the modelled hourly
+  // shape (see liveFactors). The band comes from the mean via the CPCB
+  // PM2.5 ranges (bandForPm25) as a planning band, not a CPCB AQI.
+  function computePlanLive(profile, series, enabled) {
+    const lf = liveFactors(series);
+    const band = bandForPm25(lf.mean);
+    const sourceLine = "Live data: 24 hourly PM2.5 values from Open-Meteo (CAMS forecast, 45 km grid), mean " + Math.round(lf.mean) +
+      " µg/m³; morning factor ×" + lf.peakF.toFixed(2) + ", midday factor ×" + lf.normalF.toFixed(2) +
+      " (modelled shape, not fixed factors).";
+    const plan = computePlanCore(profile, band, lf.mean, lf.peakF, lf.normalF, enabled, sourceLine);
+    plan.series = series;
+    return plan;
+  }
+
+  function buildTrace(profile, band, budget, baseline, initialInfil, sourceLine, effPm25, peakF, normalF) {
+    const t = [];
+    if (sourceLine) {
+      t.push(`Planning band ${band.name} (${band.min}–${band.max}) from the modelled 24-hour mean PM2.5 ${Math.round(effPm25)} µg/m³ (CAMS forecast, 45 km grid) — the engine concentration, not a mid-band estimate, and not a CPCB AQI.`);
+    } else {
+      t.push(`AQI ${band.min}–${band.max} (${band.name}) → representative outdoor PM2.5 ≈ ${band.pm25} µg/m³ (mid-band estimate).`);
+    }
+    if (sourceLine) t.push(sourceLine);
+    t.push(`Daily budget: ${budget} µg/m³·h — ${budget === VULNERABLE_BUDGET ? "stricter budget because a child, elder, asthma patient or pregnant member is at home (WHO interim target 4, 25 µg/m³ × 24 h)" : "India NAAQS 24-hour PM2.5 standard (60 µg/m³ × 24 h)"}.`);
+    t.push(`Household inputs: children under 5 ${profile.kids ? "yes" : "no"}; children 5–12 ${profile.kids2 ? "yes" : "no"}; elderly (60+) ${profile.elderly ? "yes" : "no"}; asthma ${profile.asthma ? "yes" : "no"}; pregnant member ${profile.pregnant ? "yes" : "no"}; ${profile.outdoorHours} h outdoors; commute ${profile.commute}; cooking ${profile.fuel === "biomass" ? "biomass" : "LPG/electric"}; home sealing ${profile.seal} (indoor air starts at ${Math.round(initialInfil * 100)}% of outdoor, before today's actions); purifier owned ${profile.purifier ? "yes" : "no"}; incense daily ${profile.incense ? "yes" : "no"}; dry sweep daily ${profile.sweep ? "yes" : "no"}; kitchen exhaust ${profile.exhaust ? "yes" : "no"}.`);
+    t.push(`Effectiveness figures are planning estimates built into the engine, not clinical outcomes: fitted N95 ≈70% (mask factor 0.30), metro/bus ≈40% (commute factor 0.60), purifier 65% (indoor factor 0.35), night sealing 30% (factor 0.70). N95 price typically ₹100–200 (Indian retail, Nov 2026).`);
+    if (profile.purifier) t.push("Air purifier owned: running it in a closed room cuts indoor air to 35% of its unfiltered level.");
+    t.push(`Baseline day (no changes): ${Math.round(baseline)} µg/m³·h — ${Math.round(baseline / budget * 100)}% of budget.`);
+    t.push(`Morning peak factor ×${(typeof peakF === "number" ? peakF : PEAK_F).toFixed(2)} for the first 2 outdoor hours; midday factor ×${(typeof normalF === "number" ? normalF : NORMAL_F).toFixed(2)}; cooking, incense and sweeping are extra smoke on top of background air.`);
+    t.push(`Exposure maths: every segment is hours × concentration × factor, added up. Nothing is hidden — the same numbers are in the code.`);
+    return t;
+  }
+
+  // Timed advice. When a forecast series is passed, the worst and best
+  // 3-hour windows are DERIVED from it (bestWorstWindows) — the timeline
+  // then agrees with the strip. Without a series (manual mode, no live
+  // data) the fixed windows are labelled as the typical pattern, never
+  // asserted as today's data.
+  function timelineFor(band, profile, series) {
+    const severe = band.min >= 401;
+    const bad = band.min >= 301;
+    const hasVulnerable = profile && (profile.kids || profile.kids2 || profile.elderly || profile.asthma || profile.pregnant);
+    let worstTime = "5 – 8 AM", bestTime = "11 AM – 3 PM", derived = false;
+    if (series && series.times && series.pm25) {
+      const bw = bestWorstWindows(series);
+      if (bw.worst && bw.best) {
+        const fmtWin = (start) => {
+          const h0 = parseInt(series.times[start].slice(11, 13), 10);
+          const h1 = (h0 + 3) % 24;
+          return String(h0).padStart(2, "0") + ":00 – " + String(h1).padStart(2, "0") + ":00";
+        };
+        worstTime = fmtWin(bw.worst.start);
+        bestTime = fmtWin(bw.best.start);
+        derived = true;
+      }
+    }
+    const worstNote = derived ? " (from today's forecast)" : " (typical pattern — no live data today)";
+    const bestNote = derived ? " (from today's forecast)" : " (typical pattern — no live data today)";
+    return [
+      { time: worstTime, title: "Worst air of the day — stay in" + worstNote, avoid: true,
+        text: severe || bad
+          ? "Temperature inversion traps smoke low. No outdoor exercise, no morning walk, windows shut. If you must go out, N95 on."
+          : "Morning air is usually the day's worst. Keep windows shut and shift exercise to midday." },
+      { time: "8 – 11 AM", title: "Errands only if needed", avoid: false,
+        text: hasVulnerable
+          ? "Air is still poor. Short trips only, masked. Children and elders stay in."
+          : "Air is still poor. Keep trips short and masked." },
+      { time: bestTime, title: "Best window — do outdoor things now" + bestNote, avoid: false,
+        text: "The cleanest air of the day. Outdoor play, exercise, drying clothes, and the day's only window-opening belong here." },
+      { time: "3 – 6 PM", title: "Air turns again — wrap up outside", avoid: false,
+        text: "Light fades and pollution builds. Finish outdoor work; bring everyone in before dusk." },
+      { time: "6 – 10 PM", title: "Second peak — indoors", avoid: true,
+        text: "Evening peak: cooking smoke plus traffic. Cook with exhaust and lids, no incense, doors shut." },
+      { time: "Night", title: "Seal and sleep clean", avoid: false,
+        text: severe || bad
+          ? "Damp towel under doors, purifier on where the family sleeps. This is the longest stretch of the day — make it the cleanest."
+          : "Close up, purifier on if you have one. A clean night resets the day." },
+    ];
+  }
+
+  /* ---------- GENAI INTEGRATION POINT ----------
+     callAssistant(profile, aqi) is the slot a live LLM fills. Wire a
+     provider with Vayu.setProvider({ endpoint, key, model }) — that call
+     is server-side configuration; never put a key in this file. The
+     request is a standard OpenAI-compatible chat-completions call:
+     { model, messages: [{ role: "system", content: <the full
+     PROMPT-TEMPLATE.md system prompt> }, { role: "user", content: <the
+     household JSON> }] }. A Gemini provider works through an
+     OpenAI-compatible endpoint; there is no Gemini-native request format
+     in this adapter. The reply is validated against the computePlan()
+     shape before it is used; anything else rejects. With no provider
+     configured, this rejects and the local engine is the plan source.
+     No live GenAI call is made by default — see the README. */
+  const PROMPT_TEMPLATE_REF = "PROMPT-TEMPLATE.md";
+  let PROVIDER = null;
+  function setProvider(p) { PROVIDER = p || null; }
+  function getProvider() { return PROVIDER; }
+  function systemPrompt() {
+    return "You are VayuSathi, a family air-quality assistant for North Indian cities in winter smog season. "
+      + "Plan one day: when to go out, what to do indoors, which low-emission alternatives to use. "
+      + "Daily PM2.5 exposure budget: 1440 ug/m3.h (India NAAQS 24-hour PM2.5 standard, 60 ug/m3 x 24 h), or 600 if any member is a child, elderly (60+), asthmatic, or pregnant (WHO interim target 4, 25 ug/m3 x 24 h). "
+      + "Outdoor PM2.5 by AQI band (CPCB mid-band values): Good 15, Satisfactory 45, Moderate 75, Poor 105, Very Poor 185, Severe 300 (planning assumption; the band is open-ended). "
+      + "Morning hours x1.15 (inversion peak); midday x0.85. Indoor air = outdoor x infiltration (leaky 0.70, average 0.50, sealed 0.35); a running purifier multiplies indoor by 0.35. "
+      + "Cooking adds 60 ug/m3 for 2 h on biomass, 10 for 1 h on LPG (halved with a working exhaust). Incense adds 40 for 1 h; dry sweeping 25 for 0.5 h. "
+      + "Exposure per segment = hours x concentration x factor; a recommendation's saving = exposure before minus after, applied in order, never double-counted. "
+      + "Only recommend an action if it truly reduces this household's exposure. State every saving in ug/m3.h and as % of the daily budget. "
+      + "Use ONLY the data in the user message. Do not invent the family's situation, city, or today's AQI. "
+      + "If staying home would expose the family to MORE than a masked hour outdoors (unfiltered home, no purifier), say so and recommend the mask instead. "
+      + "If the day stays over budget even after every action, say so plainly. "
+      + "Be honest: houseplants do not clean PM2.5 measurably; impact figures are planning estimates, not medical outcomes. "
+      + "Reply with JSON ONLY, matching the contract in PROMPT-TEMPLATE.md: band, budget, baseline_exposure, planned_exposure, recommendations[], timeline[], reasoning_trace[].";
+  }
+  async function callAssistant(profile, aqi) {
+    if (!PROVIDER || !PROVIDER.endpoint) {
+      throw new Error("No GenAI provider configured (see README + " + PROMPT_TEMPLATE_REF + "). The local engine produces the same plan shape.");
+    }
+    const fetchFn = (typeof fetch !== "undefined") ? fetch : null;
+    if (!fetchFn) throw new Error("No fetch available in this environment — callAssistant needs a network runtime.");
+    const res = await fetchFn(PROVIDER.endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json",
+        ...(PROVIDER.key ? { Authorization: "Bearer " + PROVIDER.key } : {}) },
+      body: JSON.stringify({ model: PROVIDER.model || "",
+        messages: [
+          { role: "system", content: systemPrompt() },
+          { role: "user", content: JSON.stringify({ aqi: aqi, household: profile }) },
+        ] }),
+    });
+    if (!res.ok) throw new Error("GenAI provider returned HTTP " + res.status);
+    const data = await res.json();
+    const plan = data.plan || data;
+    if (!plan || typeof plan.baseline_exposure !== "number"
+        || typeof plan.planned_exposure !== "number"
+        || !Array.isArray(plan.recommendations)) {
+      throw new Error("GenAI reply did not match the plan contract in " + PROMPT_TEMPLATE_REF);
+    }
+    // Normalise the LLM's snake_case contract to the internal shape that
+    // computePlan() returns, so both plan sources are interchangeable.
+    return {
+      band: plan.band, budget: plan.budget,
+      baseline: plan.baseline_exposure, planned: plan.planned_exposure,
+      items: plan.recommendations.map(r => ({ ...r, saved: r.saved || 0 })),
+      trace: plan.reasoning_trace || [],
+      timeline: plan.timeline || [],
+    };
+  }
+
+  /* ---------- SELF-CHECKS (real assertions on the engine) ---------- */
+  function runSelfChecks() {
+    const out = [];
+    const check = (name, cond, detail) => out.push({ name, pass: !!cond, detail: detail || "" });
+    check("Band mapping: AQI 350 is Very Poor with PM2.5 185",
+      bandFor(350).name === "Very Poor" && bandFor(350).pm25 === 185);
+    check("Band mapping: AQI 45 is Good with PM2.5 15",
+      bandFor(45).name === "Good" && bandFor(45).pm25 === 15);
+    check("Band mapping: AQI 500 is Severe", bandFor(500).name === "Severe");
+    check("Vulnerable household gets the stricter 600 budget",
+      budgetFor({ kids: true }) === 600 && budgetFor({ kids2: true }) === 600 && budgetFor({}) === 1440);
+    const delhiSevere = computePlan(
+      { kids: true, elderly: false, asthma: false, pregnant: false, outdoorHours: 3,
+        commute: "two-wheeler", fuel: "biomass", seal: "average",
+        purifier: true, incense: true, sweep: true, exhaust: true }, 450);
+    check("Severe Delhi day produces recommendations",
+      delhiSevere.items.length >= 5, delhiSevere.items.length + " items");
+    check("Planned exposure never exceeds baseline",
+      delhiSevere.planned <= delhiSevere.baseline + 0.001,
+      Math.round(delhiSevere.planned) + " ≤ " + Math.round(delhiSevere.baseline));
+    check("Applying the plan cuts Severe-day exposure by at least 20%",
+      delhiSevere.planned <= delhiSevere.baseline * 0.8,
+      Math.round((1 - delhiSevere.planned / delhiSevere.baseline) * 100) + "% cut");
+    check("Day always adds to 24 hours",
+      Math.abs(dayHoursSum(delhiSevere.state) - 24) < 0.001,
+      dayHoursSum(delhiSevere.state).toFixed(2) + " h");
+    check("Mask saving is positive on a Poor day with outdoor hours",
+      (() => { const p = computePlan({ kids: false, elderly: false, asthma: false, pregnant: false,
+        outdoorHours: 3, commute: "car", fuel: "lpg", seal: "average",
+        purifier: false, incense: false, sweep: false, exhaust: true }, 250);
+        const m = p.items.find(i => i.id === "mask"); return m && m.saved > 0; })());
+    check("Good-air day (AQI 40) recommends nothing drastic",
+      computePlan({ kids: false, elderly: false, asthma: false, pregnant: false,
+        outdoorHours: 3, commute: "car", fuel: "lpg", seal: "average",
+        purifier: false, incense: false, sweep: false, exhaust: true }, 40).items.length <= 2);
+    check("Exposure is never negative", delhiSevere.planned >= 0 && delhiSevere.baseline >= 0);
+    check("Owning a purifier beats not owning one on a Severe day",
+      (() => { const base = { kids: true, elderly: false, asthma: false, pregnant: false,
+        outdoorHours: 3, commute: "two-wheeler", fuel: "lpg", seal: "average",
+        purifier: false, incense: false, sweep: false, exhaust: true };
+        const withP = computePlan({ ...base, purifier: true }, 450);
+        const withoutP = computePlan(base, 450);
+        return withP.planned < withoutP.planned; })());
+    check("A working exhaust fan lowers the cooking baseline",
+      (() => { const base = { kids: false, elderly: false, asthma: false, pregnant: false,
+        outdoorHours: 3, commute: "car", fuel: "biomass", seal: "average",
+        purifier: false, incense: false, sweep: false, exhaust: false };
+        const withE = computePlan({ ...base, exhaust: true }, 320);
+        const withoutE = computePlan(base, 320);
+        return withE.baseline < withoutE.baseline; })());
+    check("Unticking the mask lets stay-home options emerge",
+      (() => { const prof = { kids: true, elderly: false, asthma: false, pregnant: false,
+        outdoorHours: 3, commute: "two-wheeler", fuel: "biomass", seal: "average",
+        purifier: true, incense: true, sweep: true, exhaust: true };
+        const all = ["mask", "shift", "wfh", "kids-in", "metro", "cook-lpg", "exhaust",
+          "ventilate", "seal-night", "purifier", "no-incense", "wet-mop", "plants-note"];
+        const noMask = computePlan(prof, 450, new Set(all.filter(id => id !== "mask")));
+        return noMask.items.some(i => i.id === "wfh") && noMask.items.some(i => i.id === "kids-in"); })());
+    // --- v2 checks: live fetch, states, EU bands, live-mode grid ---
+    const FIXTURE = { latitude: 28.65, longitude: 77.23, timezone: "Asia/Kolkata",
+      hourly: { time: [], pm2_5: [], european_aqi: [], us_aqi: [] } };
+    // 48 hourly entries from 2026-11-27T00:00, pm2_5 rising through the day.
+    for (let h = 0; h < 48; h++) {
+      const day = h < 24 ? "2026-11-27" : "2026-11-28";
+      const hh = String(h % 24).padStart(2, "0");
+      FIXTURE.hourly.time.push(day + "T" + hh + ":00");
+      FIXTURE.hourly.pm2_5.push(60 + h * 3);
+      FIXTURE.hourly.european_aqi.push(50 + h);
+      FIXTURE.hourly.us_aqi.push(150 + h);
+    }
+    check("Live fetch parses hourly arrays (24 values from the current hour)",
+      (() => { const p = parseAirQuality(FIXTURE, "2026-11-27T15:00");
+        return p && p.pm25.length === 24 && p.euAqi.length === 24 &&
+          p.times[0] === "2026-11-27T15:00" && p.pm25[0] === 105; })(),
+      "fixture parse");
+    check("Fetch failure with no cache → OFFLINE; with cache → STALE",
+      decideMode(false, null) === "offline" &&
+      decideMode(false, { pm25: new Array(24).fill(100), euAqi: new Array(24).fill(80) }) === "stale" &&
+      decideMode(true, null) === "live");
+    check("Stale cache is labelled with its original timestamp",
+      (() => { const at = "2026-11-27T13:00:00.000Z";
+        return staleLabel({ fetchedAt: at }).indexOf("18:30") !== -1; })(),
+      "13:00 UTC = 18:30 IST");
+    check("European AQI band mapping (0–20 Good … 100+ Extremely Poor)",
+      euBandFor(0).name === "Good" && euBandFor(19).name === "Good" && euBandFor(20).name === "Fair" &&
+      euBandFor(40).name === "Moderate" && euBandFor(60).name === "Poor" &&
+      euBandFor(80).name === "Very Poor" && euBandFor(100).name === "Extremely Poor" &&
+      euBandFor(250).name === "Extremely Poor");
+    check("Live-mode grid invariants (36 profiles, 0 violations)",
+      (() => { let bad = 0;
+        for (const level of [15, 45, 75, 105, 185, 300])
+          for (const shape of ["morning-peak", "midday-best", "flat"])
+            for (const pur of [false, true]) {
+              const series = makeSeries(level, shape);
+              const prof = { kids: true, elderly: false, asthma: false, pregnant: false,
+                outdoorHours: 3, commute: "two-wheeler", fuel: "biomass", seal: "average",
+                purifier: pur, incense: true, sweep: true, exhaust: true };
+              const plan = computePlanLive(prof, series);
+              if (Math.abs(dayHoursSum(plan.state) - 24) > 0.001) bad++;
+              if (plan.planned > plan.baseline + 0.001) bad++;
+              if (plan.planned < 0 || plan.baseline < 0) bad++;
+              if (plan.items.some(i => i.saved < -0.001)) bad++;
+            }
+        return bad === 0; })(), "36 profiles");
+    check("parseAirQuality rejects nulls, negatives and short series",
+      (() => {
+        const clone = () => JSON.parse(JSON.stringify(FIXTURE));
+        const f1 = clone(); f1.hourly.pm2_5[3] = null;
+        const f2 = clone(); f2.hourly.pm2_5[3] = -5;
+        const f3 = clone();
+        f3.hourly.time = f3.hourly.time.slice(0, 23);
+        f3.hourly.pm2_5 = f3.hourly.pm2_5.slice(0, 23);
+        f3.hourly.european_aqi = f3.hourly.european_aqi.slice(0, 23);
+        return Vayu.parseAirQuality(f1, "2026-11-27T00:00") === null &&
+          Vayu.parseAirQuality(f2, "2026-11-27T00:00") === null &&
+          Vayu.parseAirQuality(f3, "2026-11-27T00:00") === null;
+      })(),
+      "null / negative / 23-value payloads all rejected");
+    check("Timeline windows come from the forecast series, not fixed hours",
+      (() => {
+        const series = makeSeries(185, "morning-peak");
+        const tl = timelineFor(BANDS[4], { kids: false }, series);
+        const worst = tl.find(x => x.avoid && x.title.indexOf("Worst") === 0);
+        return worst && worst.time.indexOf("05:00") === 0;
+      })(),
+      "morning-peak series -> worst window starts 05:00");
+    check("Timeline counts a pregnant member as vulnerable",
+      (() => {
+        const tl = timelineFor(BANDS[4], { pregnant: true });
+        return tl[1].text.indexOf("Children and elders stay in") !== -1;
+      })(),
+      "pregnant household gets the vulnerable 8–11 AM text");
+    check("Manual-mode grid unchanged (336 profiles, 0 violations)",
+      (() => { let bad = 0;
+        for (const aqi of [40, 90, 150, 250, 320, 380, 450, 500])
+          for (const oh of [0, 1, 2, 3, 4, 6, 8])
+            for (const seal of ["leaky", "average", "sealed"])
+              for (const pur of [false, true]) {
+                const prof = { kids: false, elderly: false, asthma: false, pregnant: false,
+                  outdoorHours: oh, commute: "two-wheeler", fuel: "lpg", seal,
+                  purifier: pur, incense: false, sweep: false, exhaust: true };
+                const plan = computePlan(prof, aqi);
+                if (Math.abs(dayHoursSum(plan.state) - 24) > 0.001) bad++;
+                if (plan.planned > plan.baseline + 0.001) bad++;
+                if (plan.planned < 0 || plan.baseline < 0) bad++;
+                if (plan.items.some(i => i.saved < -0.001)) bad++;
+              }
+        return bad === 0; })(), "336 profiles");
+    return out;
+  }
+
+  return { BANDS, CITIES, CITY_LABELS, EU_AQI_BANDS, bandFor, bandForPm25, euBandFor,
+           computePlan, computePlanLive, timelineFor, runSelfChecks,
+           callAssistant, setProvider, getProvider, systemPrompt,
+           NAAQS_BUDGET, VULNERABLE_BUDGET,
+           parseAirQuality, liveFactors, bestWorstWindows, makeSeries, decideMode,
+           staleLabel, istNowParts, istParts, ageStatus, isValidSeries,
+           hourStringsFrom, fetchAirQuality, readCache,
+           writeCache, cacheKey, OM_BASE, SAMPLE, STALE_MS };
+})();
+
+/* ================= DOM (browser only) ================= */
+if (typeof document !== "undefined") {
+  const $ = id => document.getElementById(id);
+  const HI_BAND = { Good: "अच्छा", Satisfactory: "संतोषजनक", Moderate: "मध्यम",
+    Poor: "खराब", "Very Poor": "बहुत खराब", Severe: "गंभीर" };
+  let lang = "en";
+  let lastPlan = null, lastProfile = null, lastAqi = null, enabledIds = null;
+  // planMeta snapshots the inputs the CURRENT plan was built from (mode,
+  // AQI, fetch time, label). The export reads planMeta, never the mutable
+  // mode/AQI state, so it can never describe a plan that was built from
+  // different inputs.
+  let planMeta = null;
+  // Live-fetch race guard: every loadLive call takes a new sequence
+  // number; a response that is no longer the latest is ignored entirely.
+  let liveReqSeq = 0;
+  let fetching = false;
+  // v2 live-data state. aqiMode: manual | live | stale | offline | demo.
+  // liveDataMode remembers whether liveData is live/stale/demo so clearing
+  // a typed AQI restores it.
+  let aqiMode = "manual", liveDataMode = "live", liveData = null, liveLabel = "";
+  // Master set: every recommendation id, all on by default. A toggle flips
+  // one id in this set — never built from the visible list, so a hidden
+  // recommendation (e.g. work-from-home when the mask is on) can emerge
+  // the moment the household's situation makes it useful.
+  const ALL_REC_IDS = ["mask", "shift", "wfh", "kids-in", "metro", "cook-lpg",
+    "exhaust", "ventilate", "seal-night", "purifier", "no-incense", "wet-mop", "plants-note"];
+
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+  // The typed AQI, or null when there is none. City presets are NOT an
+  // AQI source: a plan needs a live reading or a number the user typed.
+  // (The old code returned the city preset, so a plan could be built on a
+  // silent 320 and labelled "your typed AQI 320".)
+  function currentAqi() {
+    const raw = $("aqi").value.trim();
+    if (raw !== "") {
+      const manual = parseFloat(raw);
+      if (!Number.isNaN(manual)) {
+        const clamped = Math.max(0, Math.min(500, Math.round(manual)));
+        if (clamped !== manual) {
+          $("aqi").value = String(clamped);
+          $("aqi-note").textContent = "AQI clamped to " + clamped + " — the scale runs 0–500.";
+        } else { $("aqi-note").textContent = ""; }
+        return clamped;
+      }
+      $("aqi-note").textContent = "That AQI didn't parse — type a number, or fetch live data.";
+      return null;
+    }
+    $("aqi-note").textContent = "";
+    return null;
+  }
+  function readProfile() {
+    return {
+      kids: $("m-kids").checked, kids2: $("m-kids2").checked, elderly: $("m-elderly").checked,
+      asthma: $("m-asthma").checked, pregnant: $("m-pregnant").checked,
+      outdoorHours: parseFloat($("outdoor-h").value) || 0,
+      commute: $("commute").value, fuel: $("fuel").value, seal: $("seal").value,
+      purifier: $("h-purifier").checked, incense: $("h-incense").checked,
+      sweep: $("h-sweep").checked, exhaust: $("h-exhaust").checked,
+    };
+  }
+  // IST HH:MM for an ISO timestamp (works in any runtime timezone).
+  function fmtIst(iso) {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return "";
+    const p = Vayu.istParts(d);
+    return String(p.hour).padStart(2, "0") + ":" + String(p.minute).padStart(2, "0");
+  }
+  function updateBandBox() {
+    const box = $("bandbox");
+    const status = $("aqi-status");
+    const main = $("aqi-status-main"), sub = $("aqi-status-sub");
+    if ((aqiMode === "live" || aqiMode === "stale" || aqiMode === "demo") && liveData) {
+      const lf = Vayu.liveFactors(liveData);
+      const band = Vayu.bandForPm25(lf.mean);
+      const eu = Vayu.euBandFor(liveData.euAqi[0]);
+      box.className = "bandbox " + band.cls;
+      $("band-aqi").textContent = "European AQI " + Math.round(liveData.euAqi[0]) + " — " + eu.name;
+      const name = lang === "hi" ? (HI_BAND[band.name] || band.name) : band.name;
+      $("band-name").innerHTML = "<strong>Planning band: " + esc(name) + " (" + band.min + "–" + band.max + ")</strong> — " + esc(band.advice);
+      $("band-pm").textContent = "PM2.5 now " + Math.round(liveData.pm25[0]) + " µg/m³ · 24-hour mean " + Math.round(lf.mean) +
+        " µg/m³ (modelled, Open-Meteo/CAMS forecast, 45 km grid). The plan uses the modelled mean, not a mid-band estimate.";
+      if (aqiMode === "live") {
+        status.className = "statusline status-live";
+        main.textContent = "LIVE — Open-Meteo (CAMS), European AQI scale.";
+        sub.textContent = "Fetched " + fmtIst(liveData.fetchedAt) + " IST for " + liveLabel +
+          ". Refreshes only when you ask — never on a timer.";
+      } else if (aqiMode === "stale") {
+        status.className = "statusline status-stale";
+        const ageMin = Math.round((Date.now() - new Date(liveData.fetchedAt).getTime()) / 60000);
+        main.textContent = "STALE — showing cached data from " + fmtIst(liveData.fetchedAt) + " IST (" + ageMin + " min old).";
+        sub.textContent = "Open-Meteo (CAMS), European AQI scale. The fetch failed, so this is the last saved reading. " +
+          "Press “Refresh live data” for the current reading.";
+      } else {
+        status.className = "statusline status-demo";
+        main.textContent = "DEMO DATA — NOT LIVE.";
+        sub.textContent = "Sample Delhi reading (PM2.5 185 µg/m³, European AQI 84). Fixed demo times — a typical winter day, morning peak 06:00–08:00 — not today's clock. Press “Refresh live data” for the real reading.";
+      }
+    } else if (aqiMode === "offline") {
+      box.className = "bandbox band-bad";
+      $("band-aqi").textContent = "Live data unavailable";
+      $("band-name").innerHTML = "<strong>OFFLINE</strong> — the Open-Meteo fetch failed and there is no cached reading for this place.";
+      $("band-pm").textContent = "Enter today's AQI below for a full plan, or use the general actions further down the page.";
+      status.className = "statusline status-offline";
+      main.textContent = "OFFLINE — live data unavailable, no cached reading here.";
+      sub.textContent = "Enter today's AQI below for a full plan, or use the general actions further down the page.";
+    } else {
+      const aqi = currentAqi();
+      if (aqi == null) {
+        box.className = "bandbox band-poor";
+        $("band-aqi").textContent = "No reading yet";
+        $("band-name").innerHTML = "<strong>No air reading yet</strong> — press “Refresh live data” for the live Open-Meteo reading, or type today's AQI below.";
+        $("band-pm").textContent = "No PM2.5 value yet — VayuSathi shows no AQI until a real reading exists.";
+        status.className = "statusline status-manual";
+        main.textContent = "No reading yet — no live fetch and no typed AQI.";
+        sub.textContent = "Press “Refresh live data” for the live Open-Meteo reading for " + ($("city").value === "custom" ? "your coordinates" : (Vayu.CITY_LABELS[$("city").value] || "")) + ", or type today's AQI below.";
+      } else {
+        const b = Vayu.bandFor(aqi);
+        box.className = "bandbox " + b.cls;
+        $("band-aqi").textContent = "AQI ~" + Math.round(aqi);
+        const name = lang === "hi" ? (HI_BAND[b.name] || b.name) : b.name;
+        $("band-name").innerHTML = "<strong>" + esc(name) + " (" + b.min + "–" + b.max + ")</strong> — " + esc(b.advice);
+        $("band-pm").textContent = "Representative PM2.5 ≈ " + b.pm25 + " µg/m³ (mid-band estimate used for the plan maths).";
+        status.className = "statusline status-manual";
+        main.textContent = "Manual reading — the plan uses your typed AQI (CPCB mid-band estimates).";
+        sub.textContent = liveData
+          ? "A live reading is available for " + liveLabel + " — clear the AQI above to use it."
+          : "Press “Refresh live data” for the live Open-Meteo reading for " + ($("city").value === "custom" ? "your coordinates" : (Vayu.CITY_LABELS[$("city").value] || "")) + ".";
+      }
+    }
+    // The offline section is visible only in OFFLINE mode; any successful
+    // recovery hides it, not only a run through runPlan.
+    $("offline-section").hidden = (aqiMode !== "offline");
+    renderStrip();
+  }
+  // Hourly PM2.5 strip for the next 24 hours. Shown only when live/stale/
+  // demo data exists; hidden in manual and offline modes.
+  function renderStrip() {
+    const block = $("strip-block");
+    if (!((aqiMode === "live" || aqiMode === "stale" || aqiMode === "demo") && liveData)) {
+      block.hidden = true;
+      return;
+    }
+    block.hidden = false;
+    const vals = liveData.pm25, times = liveData.times;
+    const maxV = Math.max.apply(null, vals);
+    const denom = maxV > 0 ? maxV : 1;
+    const bw = Vayu.bestWorstWindows(liveData);
+    let bars = "", hours = "";
+    vals.forEach((v, i) => {
+      const cls = v <= 60 ? "s-good" : v <= 120 ? "s-mod" : v <= 250 ? "s-poor" : "s-bad";
+      // Tie precedence is explicit: a window that is both worst and best
+      // (flat series) is marked worst only.
+      const inWorst = bw.worst && i >= bw.worst.start && i < bw.worst.start + 3;
+      const inBest = bw.best && i >= bw.best.start && i < bw.best.start + 3;
+      const extra = inWorst ? " is-worst" : (inBest ? " is-best" : "");
+      const h = Math.max(4, Math.round(v / denom * 100));
+      // Worst/best bars carry a visible value label (touch-readable, no
+      // hover needed); every bar keeps its title and aria value.
+      const valLabel = (inWorst || inBest) ? '<span class="bar-val">' + Math.round(v) + '</span>' : "";
+      bars += '<div class="bar ' + cls + extra + '" style="height:' + h + '%" title="' +
+        esc(times[i].slice(11, 16)) + " — PM2.5 " + Math.round(v) + ' µg/m³">' + valLabel + '</div>';
+      hours += "<span>" + (i % 3 === 0 ? times[i].slice(11, 13) : "") + "</span>";
+    });
+    $("strip").innerHTML = bars;
+    $("strip-hours").innerHTML = hours;
+    const worstH = bw.worst ? times[bw.worst.start].slice(11, 13) + ":00" : "—";
+    const bestH = bw.best ? times[bw.best.start].slice(11, 13) + ":00" : "—";
+    $("strip-note").textContent = "Red outline: worst 3 hours, from " + worstH + " (mean " +
+      (bw.worst ? Math.round(bw.worst.mean) : "—") + " µg/m³). Green outline: best 3 hours, from " + bestH +
+      " (mean " + (bw.best ? Math.round(bw.best.mean) : "—") + " µg/m³). Bars are coloured by the CPCB PM2.5 ranges.";
+    $("strip").setAttribute("aria-label", "Hourly PM2.5 for the next 24 hours. Worst 3 hours from " + worstH +
+      ", best 3 hours from " + bestH + ".");
+  }
+  function updateCityCoords() {
+    const city = $("city").value;
+    if (city === "custom") {
+      $("city-coords").textContent = "Custom location — enter latitude and longitude below.";
+      return;
+    }
+    const c = Vayu.CITIES[city];
+    $("city-coords").textContent = (Vayu.CITY_LABELS[city] || city) + " — " +
+      c.lat.toFixed(5) + "°N, " + c.lon.toFixed(5) + "°E (Open-Meteo geocoding)";
+  }
+  function recomputePlan() {
+    if ((aqiMode === "live" || aqiMode === "stale" || aqiMode === "demo") && liveData) {
+      lastPlan = Vayu.computePlanLive(lastProfile, liveData, enabledIds);
+    } else {
+      lastPlan = Vayu.computePlan(lastProfile, lastAqi, enabledIds);
+    }
+  }
+  // Fetch live data for a coordinate; fall back to cache (STALE) or
+  // OFFLINE. Never refetches on a timer — only on user action. A response
+  // from a superseded request is ignored entirely (request token). A typed
+  // AQI stays authoritative: a successful fetch stores the live reading
+  // but does not switch the mode away from manual.
+  async function loadLive(lat, lon, label) {
+    const mySeq = ++liveReqSeq;
+    fetching = true;
+    $("plan-btn").disabled = true;
+    liveLabel = label || "";
+    const status = $("aqi-status");
+    status.className = "statusline status-manual";
+    $("aqi-status-main").textContent = "Fetching live data for " + liveLabel + "…";
+    $("aqi-status-sub").textContent = "Open-Meteo Air Quality API (keyless).";
+    const typedAqi = $("aqi").value.trim() !== "";
+    try {
+      const data = await Vayu.fetchAirQuality(lat, lon);
+      if (mySeq !== liveReqSeq) return;
+      liveData = data;
+      liveDataMode = "live";
+      if (!typedAqi) aqiMode = "live";
+      Vayu.writeCache(lat, lon, data);
+      if (lastProfile && !$("results").hidden && !typedAqi) { recomputePlan(); renderPlan(); }
+    } catch (e) {
+      if (mySeq !== liveReqSeq) return;
+      const cached = Vayu.readCache(lat, lon);
+      if (cached) {
+        liveData = cached;
+        liveDataMode = "stale";
+        if (!typedAqi) aqiMode = "stale";
+        if (lastProfile && !$("results").hidden && !typedAqi) { recomputePlan(); renderPlan(); }
+      } else {
+        liveData = null;
+        liveDataMode = "live";
+        if (!typedAqi) aqiMode = "offline";
+        // A failed fetch with no cache invalidates the plan on screen.
+        lastPlan = null;
+        planMeta = null;
+        $("results").hidden = true;
+      }
+    } finally {
+      if (mySeq === liveReqSeq) {
+        fetching = false;
+        $("plan-btn").disabled = false;
+      }
+    }
+    if (mySeq === liveReqSeq) updateBandBox();
+  }
+  // Ageing timer (M-04): LIVE becomes STALE 60 minutes after the fetch,
+  // without a page reload.
+  function ageLiveData() {
+    if ((aqiMode === "live" || aqiMode === "stale") && liveData && liveData.fetchedAt) {
+      const age = Vayu.ageStatus(new Date(liveData.fetchedAt).getTime(), Date.now(), true);
+      if (aqiMode === "live" && age === "stale") {
+        aqiMode = "stale";
+        liveDataMode = "stale";
+        if (lastProfile && !$("results").hidden) { recomputePlan(); renderPlan(); }
+        updateBandBox();
+      }
+    }
+  }
+  // Demo data is anchored to FIXED times — a typical winter day with
+  // the morning peak at 06:00–08:00 — never to the current clock, so the
+  // demo is identical at any hour and labelled as demo. (The SAMPLE
+  // series peaks at indices 6–8, so anchoring at 00:00 keeps the peak
+  // at 06:00–08:00 clock time; anchoring anywhere else would move it.)
+  function useDemo() {
+    const times = Vayu.hourStringsFrom({ year: 2026, month: 11, day: 27, hour: 0 });
+    liveData = {
+      times, pm25: Vayu.SAMPLE.pm25.slice(),
+      euAqi: new Array(24).fill(Vayu.SAMPLE.euAqi),
+      usAqi: new Array(24).fill(210),
+      fetchedAt: null, demo: true,
+    };
+    liveDataMode = "demo";
+    aqiMode = "demo";
+    liveLabel = Vayu.SAMPLE.label + " — fixed demo times, a typical winter day (morning peak 06:00–08:00)";
+    if (lastProfile && !$("results").hidden) { recomputePlan(); renderPlan(); }
+    updateBandBox();
+  }
+  function useGeolocation() {
+    const note = $("loc-note");
+    if (!navigator.geolocation) { note.textContent = "Geolocation is not available in this browser."; return; }
+    note.textContent = "Asking for your location…";
+    navigator.geolocation.getCurrentPosition((pos) => {
+      const lat = pos.coords.latitude, lon = pos.coords.longitude;
+      $("lat").value = lat.toFixed(5);
+      $("lon").value = lon.toFixed(5);
+      $("city").value = "custom";
+      updateCityCoords();
+      note.textContent = "Using your location (" + lat.toFixed(4) + ", " + lon.toFixed(4) + ").";
+      loadLive(lat, lon, "Your location");
+    }, (err) => {
+      if (err && err.code === 1) note.textContent = "Location access was denied — pick a city or enter coordinates instead.";
+      else if (err && err.code === 2) note.textContent = "Your location is unavailable right now — pick a city or enter coordinates instead.";
+      else if (err && err.code === 3) note.textContent = "Finding your location timed out — try again, or pick a city or enter coordinates instead.";
+      else note.textContent = "Could not get your location — pick a city or enter coordinates instead.";
+    }, { timeout: 10000 });
+  }
+  // Demo control: show the real OFFLINE state on demand, so the demo
+  // script's offline step is something the app can actually do.
+  function simulateOffline() {
+    aqiMode = "offline";
+    liveData = null;
+    liveDataMode = "live";
+    lastPlan = null;
+    planMeta = null;
+    $("results").hidden = true;
+    $("offline-section").hidden = false;
+    $("loc-note").textContent = "Simulated offline — press “Refresh live data” to fetch again.";
+    updateBandBox();
+  }
+  function fetchCoords() {
+    const lat = parseFloat($("lat").value), lon = parseFloat($("lon").value);
+    const note = $("loc-note");
+    if (Number.isNaN(lat) || lat < -90 || lat > 90 || Number.isNaN(lon) || lon < -180 || lon > 180) {
+      note.textContent = "Enter a valid latitude (-90 to 90) and longitude (-180 to 180).";
+      return;
+    }
+    $("city").value = "custom";
+    updateCityCoords();
+    note.textContent = "";
+    loadLive(lat, lon, lat.toFixed(4) + ", " + lon.toFixed(4));
+  }
+  function exportPlan() {
+    if (!lastPlan) return;
+    // Provenance comes from planMeta — the inputs the plan was actually
+    // built from — never from the mutable mode/AQI state.
+    const meta = planMeta || { mode: aqiMode, aqi: lastAqi, fetchedAt: liveData ? liveData.fetchedAt : null, label: liveLabel };
+    const L = [];
+    L.push("VAYUSATHI — MY DAY PLAN (v2)");
+    L.push("Generated " + new Date().toISOString());
+    if (meta.mode === "live" || meta.mode === "stale" || meta.mode === "demo") {
+      L.push("Data source: " + (meta.mode === "demo" ? "DEMO DATA (not live)" :
+        meta.mode === "stale" ? "Open-Meteo cached reading from " + fmtIst(meta.fetchedAt) + " IST (STALE)" :
+        "Open-Meteo live reading, fetched " + fmtIst(meta.fetchedAt) + " IST") + " for " + meta.label + ".");
+    } else {
+      L.push("Data source: manual AQI " + meta.aqi + " (CPCB mid-band estimates).");
+    }
+    L.push("Band: " + lastPlan.band.name + " (" + lastPlan.band.min + "–" + lastPlan.band.max + ")");
+    L.push("Budget: " + lastPlan.budget + " µg/m³·h");
+    L.push("Exposure without plan: " + Math.round(lastPlan.baseline) + " µg/m³·h");
+    L.push("Exposure with plan: " + Math.round(lastPlan.planned) + " µg/m³·h");
+    L.push("");
+    L.push("WHEN TO DO WHAT:");
+    Vayu.timelineFor(lastPlan.band, lastProfile, lastPlan.series || null).forEach(t => {
+      L.push("- " + t.time + " — " + t.title + ": " + t.text);
+    });
+    L.push("");
+    L.push("RECOMMENDATIONS (free first, then by saving):");
+    lastPlan.items.slice().sort((a, b) =>
+      ((a.cost === "free" ? 0 : 1) - (b.cost === "free" ? 0 : 1)) || (b.saved - a.saved)).forEach(it => {
+      L.push("- [APPLIED] " + it.title + " — saves " + Math.round(it.saved) + " µg/m³·h. " + it.detail);
+    });
+    if (lastPlan.disabledItems && lastPlan.disabledItems.length) {
+      L.push("");
+      L.push("DISABLED (not applied — tick to apply):");
+      lastPlan.disabledItems.slice().sort((a, b) =>
+        ((a.cost === "free" ? 0 : 1) - (b.cost === "free" ? 0 : 1)) || (b.saved - a.saved)).forEach(it => {
+        L.push("- [OFF] " + it.title + " — would save ~" + Math.round(it.saved) + " µg/m³·h. " + it.detail);
+      });
+    }
+    L.push("");
+    L.push("HOW THE NUMBERS WERE COMPUTED:");
+    lastPlan.trace.forEach(t => L.push("- " + t));
+    L.push("");
+    L.push("Assumptions: AQI bands follow CPCB breakpoints; PM2.5 values are mid-band estimates in manual mode, modelled 24 h mean (CAMS forecast) in live mode; indoor air is a fraction of outdoor air depending on sealing; budget is India's NAAQS 24 h PM2.5 standard (60 µg/m³ × 24 h), or 600 for vulnerable members. Live readings are CAMS model output (45 km), not street sensors. No live GenAI call is made.");
+    const blob = new Blob([L.join("\n")], { type: "text/plain;charset=utf-8" });
+    const a = document.createElement("a");
+    const p = Vayu.istNowParts();
+    a.download = "vayusathi-plan-" + p.year + "-" + String(p.month).padStart(2, "0") + "-" + String(p.day).padStart(2, "0") + ".txt";
+    a.href = URL.createObjectURL(blob);
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+  }
+  function fmt(n) { return Math.round(n).toLocaleString("en-IN"); }
+  function pct(n) { return Math.round(n) + "%"; }
+
+  function renderPlan() {
+    const plan = lastPlan;
+    const budget = plan.budget;
+    const saved = plan.baseline - plan.planned;
+    const savedPct = plan.baseline > 0 ? (saved / plan.baseline) * 100 : 0;
+    const basePct = Math.round(plan.baseline / budget * 100);
+    const planPct = Math.round(plan.planned / budget * 100);
+    const over = plan.planned > budget;
+    const disabledLeft = (plan.disabledItems || []).reduce((t, it) => t + it.saved, 0);
+    $("budget-block").innerHTML =
+      '<p class="hint" id="plan-source"></p>' +
+      '<div class="statgrid">' +
+        '<div class="stat"><b>' + fmt(plan.baseline) + '</b><span>Baseline exposure today (µg/m³·h) — doing nothing different</span></div>' +
+        '<div class="stat"><b>' + fmt(budget) + '</b><span>Your daily budget (µg/m³·h)</span></div>' +
+        '<div class="stat"><b>' + fmt(plan.planned) + '</b><span>Planned exposure with ticked items</span></div>' +
+        '<div class="stat"><b>' + pct(savedPct) + '</b><span>Exposure cut by this plan</span></div>' +
+      '</div>' +
+      '<p><strong>Baseline:</strong> ' + basePct + '% of budget</p>' +
+      '<div class="meter" role="img" aria-label="Baseline exposure ' + basePct + ' percent of budget"><div class="fill-base" style="width:' + Math.min(100, basePct) + '%"></div></div>' +
+      '<p><strong>With this plan:</strong> ' + planPct + '% of budget</p>' +
+      '<div class="meter" role="img" aria-label="Planned exposure ' + planPct + ' percent of budget"><div class="fill-plan" style="width:' + Math.min(100, planPct) + '%"></div></div>' +
+      (over
+        ? '<div class="note"><strong>Honest note:</strong> ' + (disabledLeft > 0
+            ? 'with the items you have ticked, a ' + esc(plan.band.name) + ' day stays over your daily budget of ' + fmt(budget) + ' µg/m³·h — the unticked recommendations below would cut a further ~' + fmt(disabledLeft) + ' µg/m³·h.'
+            : 'even doing everything, a ' + esc(plan.band.name) + ' day stays over your daily budget of ' + fmt(budget) + ' µg/m³·h — that is the air, not a failure of the plan.') + ' The plan still cuts your exposure by ' +
+          pct(savedPct) + ' (' + fmt(saved) + ' µg/m³·h). Time indoors usually helps most, and this plan already weighs that against your home — follow the ticked items above.</div>'
+        : '<p><strong>Good news:</strong> this plan brings you inside the daily budget.</p>') +
+      ((basePct > 100 || planPct > 100)
+        ? '<p class="hint">Bars are capped at 100% — the percentages above them are exact.</p>' : '') +
+      '<p class="hint">Computed on your device from ' + (planMeta && (planMeta.mode === "live" || planMeta.mode === "stale" || planMeta.mode === "demo") ? "the Open-Meteo live/cached reading" : "your AQI") + ' and household answers — no AI service was called for this plan.</p>';
+
+    const meta = planMeta || { mode: aqiMode, aqi: lastAqi, fetchedAt: liveData ? liveData.fetchedAt : null, label: liveLabel };
+    const srcLine = (meta.mode === "live" || meta.mode === "stale" || meta.mode === "demo")
+      ? (meta.mode === "demo" ? "DEMO DATA — NOT LIVE. Sample Delhi reading (PM2.5 185 µg/m³, European AQI 84). Press “Refresh live data” for the real reading."
+         : meta.mode === "stale" ? "STALE — cached Open-Meteo reading from " + fmtIst(meta.fetchedAt) + " IST for " + meta.label + ". Press “Refresh live data” for the current reading."
+         : "LIVE — Open-Meteo (CAMS) reading, fetched " + fmtIst(meta.fetchedAt) + " IST for " + meta.label + ".")
+      : "Manual reading — plan uses your typed AQI " + meta.aqi + " (CPCB mid-band estimates). Press “Refresh live data” for the live Open-Meteo reading.";
+    $("plan-source").textContent = srcLine;
+
+    $("timeline").innerHTML = Vayu.timelineFor(plan.band, lastProfile, plan.series || null).map(t =>
+      '<li class="' + (t.avoid ? "avoid" : "") + '"><b>' + esc(t.time) + ' — ' + esc(t.title) + '</b>' + esc(t.text) + '</li>'
+    ).join("");
+
+    // Grouped by recommendation group, groups ordered by their biggest
+    // saving; within a group, free items first, then by saving desc.
+    // Disabled (unticked) items render as visibly disabled rows with
+    // their own checkbox, so nothing disappears from the DOM on untick.
+    const recHtml = (it, on) => {
+      const tagCls = it.cost === "free" ? "free" : (it.cost === "low" ? "low" : "cost");
+      const impact = it.saved > 0
+        ? '<span class="impact">' + (on ? "Saves ~" : "Would save ~") + fmt(it.saved) + ' µg/m³·h — ' + pct(it.saved / plan.budget * 100) + ' of your daily budget</span>'
+        : '<span class="impact">No exposure change</span>';
+      // Accessible name is the title only; the detail sits in a sibling
+      // referenced by aria-describedby, so a screen reader does not read
+      // the whole paragraph as the checkbox name.
+      return '<div class="rec' + (on ? " applied" : " disabled") + '">' +
+        '<label><input type="checkbox" data-rec="' + esc(it.id) + '"' + (on ? " checked" : "") +
+        ' aria-describedby="rec-' + esc(it.id) + '-desc"> ' +
+        '<span class="rec-title">' + esc(it.title) + ' <span class="tag ' + tagCls + '">' + esc(it.costLabel) + '</span></span></label>' +
+        '<div class="rec-desc" id="rec-' + esc(it.id) + '-desc">' + esc(it.group) + ' · ' + impact + '<br>' + esc(it.detail) +
+        (it.note ? '<br><em>' + esc(it.note) + '</em>' : '') + (on ? '' : '<br><em>Not applied — tick to apply it.</em>') + '</div></div>';
+    };
+    const GROUP_LABELS = { "Daily routines": "Daily routines", "Low-emission alternatives": "Low-emission alternatives", "Indoor air hacks": "Indoor air" };
+    const displayItems = plan.items.slice().sort((a, b) =>
+      ((a.cost === "free" ? 0 : 1) - (b.cost === "free" ? 0 : 1)) || (b.saved - a.saved));
+    const displayDisabled = (plan.disabledItems || []).slice().sort((a, b) =>
+      ((a.cost === "free" ? 0 : 1) - (b.cost === "free" ? 0 : 1)) || (b.saved - a.saved));
+    const allShown = displayItems.concat(displayDisabled);
+    const groupOrder = [];
+    allShown.forEach(it => { if (groupOrder.indexOf(it.group) === -1) groupOrder.push(it.group); });
+    groupOrder.sort((a, b) => {
+      const topA = Math.max.apply(null, allShown.filter(i => i.group === a).map(i => i.saved));
+      const topB = Math.max.apply(null, allShown.filter(i => i.group === b).map(i => i.saved));
+      return topB - topA;
+    });
+    let listHtml = "";
+    groupOrder.forEach(g => {
+      listHtml += '<h4 class="group-h">' + esc(GROUP_LABELS[g] || g) + '</h4>';
+      listHtml += displayItems.filter(i => i.group === g).map(it => recHtml(it, true)).join("");
+      listHtml += displayDisabled.filter(i => i.group === g).map(it => recHtml(it, false)).join("");
+    });
+    if (!displayItems.length) {
+      listHtml += '<p>No recommendations are ticked right now — the budget above shows the day without them.</p>';
+    }
+    if (displayDisabled.length) {
+      listHtml += '<div class="btnrow"><button type="button" class="btn ghost" id="restore-recs">Show all recommendations again</button></div>';
+    }
+    $("rec-list").innerHTML = listHtml;
+
+    $("trace-list").innerHTML = plan.trace.map(t => "<li>" + esc(t) + "</li>").join("");
+  }
+
+  function runPlan() {
+    if (fetching) return;
+    const rawAqi = $("aqi").value.trim();
+    const hasLiveData = (aqiMode === "live" || aqiMode === "stale" || aqiMode === "demo") && liveData;
+    // With live/stale/demo data a plan can be built whatever the city
+    // picker says — including "Other" with coordinates or geolocation.
+    // The manual-AQI gate applies only when there is no live data.
+    if (!hasLiveData) {
+      // OFFLINE with no cached data and no manual AQI: no full plan —
+      // show the general action cards and ask for an AQI.
+      if (aqiMode === "offline" && (rawAqi === "" || Number.isNaN(parseFloat(rawAqi)))) {
+        $("offline-section").hidden = false;
+        $("aqi-note").textContent = "Live data is unavailable — enter today's AQI (0–500) for a full plan, or use the general actions below.";
+        $("aqi").focus();
+        return;
+      }
+      if ($("city").value === "custom" && (rawAqi === "" || Number.isNaN(parseFloat(rawAqi)))) {
+        $("aqi-note").textContent = "Please enter today's AQI (0–500) — 'Other city' needs a number.";
+        $("aqi").focus();
+        return;
+      }
+      if (rawAqi === "" || Number.isNaN(parseFloat(rawAqi))) {
+        $("aqi-note").textContent = "No reading yet — enter today's AQI (0–500), or press “Refresh live data” for the live reading.";
+        $("aqi").focus();
+        return;
+      }
+    }
+    $("offline-section").hidden = true;
+    lastProfile = readProfile();
+    enabledIds = new Set(ALL_REC_IDS);
+    if (hasLiveData) {
+      lastAqi = null;
+    } else {
+      lastAqi = currentAqi();
+    }
+    recomputePlan();
+    planMeta = { mode: aqiMode, aqi: lastAqi,
+      fetchedAt: liveData ? liveData.fetchedAt : null, label: liveLabel };
+    $("results").hidden = false;
+    renderPlan();
+    $("results").scrollIntoView({ behavior: "smooth", block: "start" });
+    $("h-plan").focus({ preventScroll: true });
+  }
+
+  function applyLanguage(l) {
+    lang = l;
+    $("lang-en").setAttribute("aria-pressed", l === "en" ? "true" : "false");
+    $("lang-hi").setAttribute("aria-pressed", l === "hi" ? "true" : "false");
+    // Only the translated elements get lang="hi" — the page language is
+    // never flipped, so screen readers keep English pronunciation for
+    // the ~90% of the app that stays in English.
+    document.querySelectorAll("[data-en]").forEach(el => {
+      el.textContent = l === "hi" ? (el.getAttribute("data-hi") || el.getAttribute("data-en")) : el.getAttribute("data-en");
+      if (l === "hi") el.setAttribute("lang", "hi"); else el.removeAttribute("lang");
+    });
+    updateBandBox();
+    if (lastPlan) renderPlan();
+  }
+
+  $("city").addEventListener("change", () => {
+    const city = $("city").value;
+    $("aqi").value = "";
+    $("aqi-note").textContent = "";
+    lastAqi = null;
+    // A new city invalidates the plan on screen.
+    lastPlan = null;
+    planMeta = null;
+    $("results").hidden = true;
+    updateCityCoords();
+    if (city === "custom") { aqiMode = "manual"; liveData = null; updateBandBox(); return; }
+    const c = Vayu.CITIES[city];
+    loadLive(c.lat, c.lon, Vayu.CITY_LABELS[city]);
+  });
+  $("aqi").addEventListener("input", () => {
+    // Typing an AQI switches to manual mode and keeps the typed value in
+    // sync; clearing it restores the live/stale/demo reading if one
+    // exists. Any change invalidates the plan on screen.
+    if ($("aqi").value.trim() !== "") {
+      aqiMode = "manual";
+      const v = parseFloat($("aqi").value);
+      if (!Number.isNaN(v)) lastAqi = Math.max(0, Math.min(500, Math.round(v)));
+    } else if (liveData) {
+      aqiMode = liveDataMode;
+      lastAqi = null;
+    }
+    lastPlan = null;
+    planMeta = null;
+    $("results").hidden = true;
+    updateBandBox();
+  });
+  $("outdoor-h").addEventListener("input", () => {
+    $("outdoor-h-val").textContent = $("outdoor-h").value + " hours";
+  });
+  $("refresh-btn").addEventListener("click", () => {
+    const city = $("city").value;
+    if (city === "custom") { fetchCoords(); return; }
+    const c = Vayu.CITIES[city];
+    loadLive(c.lat, c.lon, Vayu.CITY_LABELS[city]);
+  });
+  $("geo-btn").addEventListener("click", useGeolocation);
+  $("demo-btn").addEventListener("click", useDemo);
+  $("offline-btn").addEventListener("click", simulateOffline);
+  setInterval(ageLiveData, 60000);
+  $("coords-btn").addEventListener("click", fetchCoords);
+  $("export-btn").addEventListener("click", exportPlan);
+  $("plan-btn").addEventListener("click", runPlan);
+  $("reset-btn").addEventListener("click", () => {
+    $("city").value = "patna"; $("aqi").value = "";
+    $("lat").value = ""; $("lon").value = "";
+    ["m-kids", "m-kids2", "m-elderly", "m-asthma", "m-pregnant", "h-purifier", "h-incense"].forEach(id => $(id).checked = false);
+    $("h-sweep").checked = true; $("h-exhaust").checked = true;
+    $("outdoor-h").value = 3; $("outdoor-h-val").textContent = "3 hours";
+    $("commute").value = "two-wheeler"; $("fuel").value = "lpg"; $("seal").value = "average";
+    // Reset returns the WHOLE app state to its initial values.
+    enabledIds = null; aqiMode = "manual"; liveData = null; liveDataMode = "live";
+    lastPlan = null; lastProfile = null; lastAqi = null; planMeta = null;
+    $("results").hidden = true; $("offline-section").hidden = true;
+    $("loc-note").textContent = "";
+    applyLanguage("en"); updateBandBox(); updateCityCoords();
+    loadLive(Vayu.CITIES.patna.lat, Vayu.CITIES.patna.lon, "Patna");
+  });
+  // Print must carry the reasoning: open the trace before printing
+  // (a closed <details> hides its contents from the printed page).
+  let traceWasOpen = false;
+  $("print-btn").addEventListener("click", () => {
+    traceWasOpen = $("trace-box").open;
+    $("trace-box").open = true;
+    window.print();
+  });
+  window.addEventListener("beforeprint", () => {
+    traceWasOpen = $("trace-box").open;
+    $("trace-box").open = true;
+  });
+  window.addEventListener("afterprint", () => {
+    $("trace-box").open = traceWasOpen;
+  });
+  $("lang-en").addEventListener("click", () => applyLanguage("en"));
+  $("lang-hi").addEventListener("click", () => applyLanguage("hi"));
+  $("rec-list").addEventListener("change", ev => {
+    const box = ev.target.closest("input[data-rec]");
+    if (!box || !lastProfile) return;
+    if (box.checked) enabledIds.add(box.getAttribute("data-rec"));
+    else enabledIds.delete(box.getAttribute("data-rec"));
+    recomputePlan();
+    renderPlan();
+  });
+  $("rec-list").addEventListener("click", ev => {
+    if (ev.target && ev.target.id === "restore-recs" && lastProfile) {
+      enabledIds = new Set(ALL_REC_IDS);
+      recomputePlan();
+      renderPlan();
+    }
+  });
+  $("checks-btn").addEventListener("click", () => {
+    const res = Vayu.runSelfChecks();
+    const passed = res.filter(r => r.pass).length;
+    $("checks-out").hidden = false;
+    $("checks-out").innerHTML = "<strong>Self-checks: " + passed + " / " + res.length + " passed</strong><ul>" +
+      res.map(r => '<li><span class="' + (r.pass ? "pass" : "fail") + '">' + (r.pass ? "PASS" : "FAIL") +
+        '</span> — ' + esc(r.name) + (r.detail ? ' <em>(' + esc(r.detail) + ')</em>' : '') + '</li>').join("") + "</ul>";
+  });
+  $("city").value = "patna";
+  updateCityCoords();
+  updateBandBox();
+  // Auto-fetch live data for the default city (Patna) on load. On
+  // failure the status line falls back to STALE (cached) or OFFLINE.
+  loadLive(Vayu.CITIES.patna.lat, Vayu.CITIES.patna.lon, "Patna");
+}
+</script>
+</body>
+</html>
